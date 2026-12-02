@@ -24,10 +24,11 @@ function deckEntry(deck) {
   description.append(element('strong', title),
     element('small', [formatDeckDate(deck.event_date), deck.event, deck.placement].filter(Boolean).join(' · ')));
   if (deck.title && deck.title !== title) description.append(element('small', deck.title));
-  const link = element('a', '덱 구성', 'secondary deck-link');
+  const link = element('a', '', 'deck-row');
   link.href = `./deck.html?code=${encodeURIComponent(deck.code)}`;
   link.setAttribute('aria-label', `${title} 덱 구성 (${deck.code})`);
-  item.append(description, link);
+  link.append(description, element('span', '덱 구성', 'secondary deck-link'));
+  item.append(link);
   return item;
 }
 
