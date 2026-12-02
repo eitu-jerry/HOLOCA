@@ -48,7 +48,7 @@ export function artwork(card, lazy, original = false) {
 }
 
 function effectSection(parent, heading, entries, tagPattern, presentation, original = false) {
-  const skill = presentation?.usage ? presentation : undefined;
+  const skill = presentation?.skill ? presentation : undefined;
   const art = skill ? undefined : presentation;
   const lines = entries.slice(skill ? 1 : art ? 2 : 0).filter(Boolean);
   if (!lines.length && !art && !entries[0]) return;
@@ -60,10 +60,8 @@ function effectSection(parent, heading, entries, tagPattern, presentation, origi
     const tone = abilityTones.get(heading);
     if (skill) {
       title.classList.add('oshi-heading');
-      title.replaceChildren(
-        element('span', heading, `ability-label ability-label--${tone}`),
-        element('span', skill.usage, 'oshi-usage'),
-      );
+      title.replaceChildren(element('span', heading, `ability-label ability-label--${tone}`));
+      if (skill.usage) title.append(element('span', skill.usage, 'oshi-usage'));
     } else if (tone) title.classList.add('ability-label', `ability-label--${tone}`);
     section.append(title);
     if (skill && entries[0]) {
@@ -255,7 +253,19 @@ function officialOshiSection(text, entry, label, usage) {
   if (!power || !timing) return null;
   const name = withEntryText(entry, body.slice(0, timing.index).trim());
   const effect = withEntryText(entry, body.slice(timing.index + timing[0].length).trim());
-  return [label, [name, effect], { usage, cost: power[1] }];
+  return [label, [name, effect], { skill: true, usage, cost: power[1] }];
+}
+
+function officialStageSection(text, entry, label, original) {
+  const displayed = typeof entry === 'string' ? entry : entry.text;
+  const timing = displayed.match(oshiTiming);
+  // The supplemental snapshot flattens the title and effect into one string.
+  const boundary = timing?.index ?? displayed.search(/\n|(?=自分の)|\s+(?=자신[의이])/u);
+  if (boundary <= 0) return null;
+  const name = withEntryText(entry, displayed.slice(0, boundary).trim());
+  const effect = withEntryText(entry, displayed.slice(boundary + (timing?.[0].length ?? 0)).trim());
+  const usage = oshiTiming.test(text) ? (original ? oshiUsageJa.oshiSkill : '턴에 1회') : undefined;
+  return [label, [name, effect], { skill: true, usage }];
 }
 
 function withoutKeywordPrefix(field) {
@@ -276,7 +286,7 @@ export function cardSections(card, translations, { original = false, includeQa =
     const timing = body?.match(oshiTiming);
     const description = timing?.index === 0 ? withEntryText(effect, body.slice(timing[0].length).trimStart()) : effect;
     const cost = oshiPowerCosts[card.cardNumber]?.[key];
-    sections.push([original ? heading : originalHeadings[heading], [name, description], { usage: original ? oshiUsageJa[key] : usage, cost }]);
+    sections.push([original ? heading : originalHeadings[heading], [name, description], { skill: true, usage: original ? oshiUsageJa[key] : usage, cost }]);
   }
   sections.push([keywordHeading, ['name', 'effect'].map((part) => field(ko?.keyword?.[part], ja?.keyword?.[part], en?.keyword?.[part]))]);
   const artsCount = original ? Math.max(ja?.arts?.length ?? 0, card.arts?.length ?? 0)
@@ -299,6 +309,13 @@ export function cardSections(card, translations, { original = false, includeQa =
   sections.push([original ? 'エクストラ' : '기타', [field(ko?.extra, ja?.extra, en?.extra)]]);
   for (const [heading, text] of ja?.originalSections ?? []) {
     const line = field(undefined, text);
+    if (heading === '推しステージスキル') {
+      const skill = officialStageSection(text, line, original ? heading : originalHeadings[heading], original);
+      if (skill) {
+        sections.push(skill);
+        continue;
+      }
+    }
     const oshi = oshiSkills.find(([, label]) => label === heading);
     if (oshi) {
       const skill = officialOshiSection(text, line, original ? heading : originalHeadings[heading], original ? oshiUsageJa[oshi[0]] : oshi[2]);

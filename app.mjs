@@ -4,7 +4,7 @@ import {
 } from './search-aliases.mjs?v=vivian-name';
 import { cardTagRelations } from './card-tags.mjs';
 import { loadCardData } from './card-data.mjs?v=vivian-name';
-import { artwork, cardSections, showCard, translationText, types } from './card-dialog.mjs?v=vivian-name';
+import { artwork, cardSections, showCard, translationText, types } from './card-dialog.mjs?v=stage-skill';
 import { normalizeKoreanCardTerms } from './korean-card-terms.mjs?v=vivian-name';
 import { bindTranslationToggle, translationEnabled } from './translation-view.mjs';
 
