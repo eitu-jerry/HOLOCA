@@ -297,10 +297,11 @@ dialog::backdrop { background: #050914c9; }
   box-shadow: 0 0 0 .2rem #e8f1ff;
 }
 .original-translation[data-preview] > .original-content {
-  position: absolute;
-  inset: 100% 0 auto;
+  position: fixed;
+  inset: var(--preview-top) auto auto var(--preview-left);
+  inline-size: var(--preview-width);
   z-index: 1;
-  max-block-size: min(22rem, 42dvh);
+  max-block-size: min(22rem, 42dvh, var(--preview-space));
   overflow: auto;
   overscroll-behavior: contain;
   padding: .8rem;
@@ -308,6 +309,9 @@ dialog::backdrop { background: #050914c9; }
   border-radius: .5rem;
   background: var(--panel);
   box-shadow: 0 .35rem 1rem #14243c26;
+}
+.original-translation[data-preview][data-preview-above] > .original-content {
+  transform: translateY(-100%);
 }
 .original-translation[data-preview] .original-preview-label {
   display: block;

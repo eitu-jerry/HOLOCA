@@ -403,12 +403,23 @@ export function showCard(dialog, card, translations, tagCatalog) {
     effects.append(element('p', 'HOLOCA 자체 번역 · 기계 번역을 포함합니다.', 'source-note'));
     const original = element('details', '', 'original-translation');
     const summary = element('summary', '일본어 원문 보기');
+    const originalContent = element('div', '', 'original-content');
     summary.addEventListener('pointerenter', (event) => {
       if (event.pointerType !== 'mouse' || original.open) return;
+      const anchor = summary.getBoundingClientRect();
+      const column = original.getBoundingClientRect();
+      const height = document.documentElement.clientHeight;
+      const above = anchor.top - 8;
+      const below = height - anchor.bottom - 8;
+      const openAbove = below < Math.min(352, height * .42) && above > below;
+      originalContent.style.setProperty('--preview-left', `${column.left}px`);
+      originalContent.style.setProperty('--preview-width', `${column.width}px`);
+      originalContent.style.setProperty('--preview-top', `${openAbove ? anchor.top : anchor.bottom}px`);
+      originalContent.style.setProperty('--preview-space', `${openAbove ? above : below}px`);
+      original.toggleAttribute('data-preview-above', openAbove);
       original.dataset.preview = '';
       original.open = true;
     });
-    const originalContent = element('div', '', 'original-content');
     const leavePreview = ({ relatedTarget }) => {
       if (!Object.hasOwn(original.dataset, 'preview')) return;
       if (summary.contains(relatedTarget) || originalContent.contains(relatedTarget)) return;
