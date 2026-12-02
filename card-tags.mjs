@@ -1,6 +1,6 @@
 const koreanLabels = {
   '歌': '노래', 'ケモミミ': '케모미미', '絵': '그림', 'シューター': '슈터',
-  'トリ': '새', '秘密結社holoX': '비밀결사 홀로엑스', 'お酒': '술',
+  'トリ': '새', '秘密結社holoX': '비밀결사 holoX', 'お酒': '술',
   'ゲーマーズ': '게이머즈', '料理': '요리', 'ベイビー': '베이비',
   'ハーフエルフ': '하프엘프', '語学': '어학', '海': '바다', 'サマー': '서머',
   "白上'sキャラクター": '시라카미 캐릭터', '魔法': '마법', '食べ物': '음식',
@@ -22,7 +22,9 @@ export function buildTagCatalog(cards) {
       const key = tagKey(raw);
       if (!catalog.has(key)) {
         const label = koreanLabels[raw] ?? raw.replace('期生', '기생');
-        catalog.set(key, { key, raw, label, aliases: new Set([raw, label]) });
+        const aliases = new Set([raw, label]);
+        if (key === '秘密結社holox') aliases.add('비밀결사 홀로엑스');
+        catalog.set(key, { key, raw, label, aliases });
       }
     }
   }

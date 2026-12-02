@@ -1,4 +1,4 @@
-import { translatedField } from './card-data.mjs?v=vivian-name';
+import { translatedField } from './card-data.mjs?v=ririka-kaela-names';
 import { tagHighlightPattern } from './card-tags.mjs';
 import { translationEnabled } from './translation-view.mjs';
 import { effectHighlightParts } from './effect-highlights.mjs';

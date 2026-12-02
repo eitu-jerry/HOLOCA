@@ -8,8 +8,8 @@
   <title>홀로카 카드 라이브러리</title>
   <link rel="preconnect" href="https://hololive-official-cardgame.com">
   <link rel="preconnect" href="https://raw.githubusercontent.com" crossorigin>
-  <link rel="stylesheet" href="./styles.css?v=preview-fit">
-  <script type="module" src="./app.mjs?v=backdrop-close"></script>
+  <link rel="stylesheet" href="./styles.css?v=product-type">
+  <script type="module" src="./app.mjs?v=product-type"></script>
 </head>
 <body>
   <a class="skip-link" href="#main-content">본문으로 건너뛰기</a>
@@ -20,6 +20,7 @@
       <nav class="site-nav" aria-label="라이브러리 메뉴">
         <a href="./" aria-current="page">카드 라이브러리</a>
         <a href="./decks.html">대회 덱</a>
+        <a href="./news.html">최신 소식</a>
       </nav>
     </div>
   </header>
@@ -42,6 +43,23 @@
             <label>카드 종류<select id="type" name="type" disabled><option value="">모든 종류</option></select></label>
             <button id="refresh" class="secondary" type="button">데이터 새로고침</button>
           </div>
+          <div class="product-controls">
+            <label>상품 종류<select id="product-type" name="productType" disabled>
+              <option value="">모든 상품 종류</option>
+              <option value="booster">부스터팩</option>
+              <option value="extra">엑스트라 부스터</option>
+              <option value="starter">스타트 덱</option>
+              <option value="promo">PR 카드</option>
+              <option value="other">기타 상품</option>
+            </select></label>
+            <label>수록 상품<select id="product" name="product" disabled><option value="">모든 상품</option></select></label>
+          </div>
+          <label hidden>블룸 레벨<select id="bloom-level" name="bloom">
+            <option value="">모든 레벨</option>
+            <option value="debut">Debut</option>
+            <option value="first">1st</option>
+            <option value="second">2nd</option>
+          </select></label>
           <details class="tag-filter">
             <summary>태그 필터</summary>
             <div class="tag-controls">

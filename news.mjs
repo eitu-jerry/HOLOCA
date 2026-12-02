@@ -1,0 +1,49 @@
+const list = document.querySelector("#news-list");
+const status = document.querySelector("#news-status");
+const retry = document.querySelector("#news-retry");
+
+async function loadNews() {
+  status.hidden = false;
+  status.textContent = "공식 공지를 불러오는 중…";
+  if (document.activeElement === retry) status.focus();
+  retry.hidden = true;
+
+  try {
+    const response = await fetch("./api/news", { cache: "no-store" });
+    if (!response.ok) throw new Error(`News request failed (${response.status})`);
+
+    const articles = await response.json();
+    if (articles.length === 0) {
+      list.replaceChildren();
+      status.textContent = "표시할 공지가 없습니다.";
+      return;
+    }
+
+    const items = articles.map(({ url, date, title }) => {
+      const item = document.createElement("li");
+      const link = document.createElement("a");
+      const time = document.createElement("time");
+      const headline = document.createElement("strong");
+
+      link.href = url;
+      time.className = "news-meta";
+      time.dateTime = date.replaceAll(".", "-");
+      time.textContent = date;
+      headline.textContent = title;
+
+      link.append(time, headline);
+      item.append(link);
+      return item;
+    });
+    list.replaceChildren(...items);
+    if (document.activeElement === status) list.querySelector("a").focus();
+    status.hidden = true;
+    status.textContent = "";
+  } catch {
+    status.textContent = "공식 공지를 불러오지 못했습니다. 다시 시도하거나 일본어판 전체 공지를 열어 주세요.";
+    retry.hidden = false;
+  }
+}
+
+retry.addEventListener("click", loadNews);
+await loadNews();

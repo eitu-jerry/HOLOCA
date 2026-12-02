@@ -1,11 +1,11 @@
 import { saveBrowseState } from './browse-state.mjs';
 import {
   aliasesByCardNumber, aliasesByJapaneseCardName, aliasesByJapaneseNameFragment,
-} from './search-aliases.mjs?v=vivian-name';
+} from './search-aliases.mjs?v=ririka-kaela-names';
 import { cardTagRelations } from './card-tags.mjs';
-import { loadCardData } from './card-data.mjs?v=vivian-name';
-import { artwork, cardSections, showCard, translationText, types } from './card-dialog.mjs?v=preview-fit';
-import { normalizeKoreanCardTerms } from './korean-card-terms.mjs?v=vivian-name';
+import { loadCardData } from './card-data.mjs?v=ririka-kaela-names';
+import { artwork, cardSections, showCard, translationText, types } from './card-dialog.mjs?v=ririka-kaela-names';
+import { normalizeKoreanCardTerms } from './korean-card-terms.mjs?v=ririka-kaela-names';
 import { bindTranslationToggle, translationEnabled } from './translation-view.mjs';
 
 const pageSize = 24;
@@ -14,6 +14,9 @@ const search = byId('search');
 const tagSearch = byId('tag-search');
 const tagScope = byId('tag-scope');
 const type = byId('type');
+const productType = byId('product-type');
+const product = byId('product');
+const bloomLevel = byId('bloom-level');
 const refresh = byId('refresh');
 const status = byId('status');
 const dialog = byId('detail');
@@ -39,8 +42,9 @@ let matches = [];
 let visibleCount = 0;
 let localTranslations = {};
 let tagCatalog = new Map();
+let productCatalog = new Map();
 const params = new URLSearchParams(location.search);
-const filters = [search, type, tagSearch, tagScope];
+const filters = [search, type, productType, product, bloomLevel, tagSearch, tagScope];
 search.value = params.get('q') ?? '';
 tagSearch.value = params.get('tag') ?? '';
 const scope = params.get('scope');
@@ -128,6 +132,22 @@ function renderTagOptions() {
     .map((tag) => new Option(tag.raw, `#${tagLabel(tag)}`)));
 }
 
+function categoryForProduct(name) {
+  if (name.startsWith('ブースターパック')) return 'booster';
+  if (name.startsWith('エクストラブースター')) return 'extra';
+  if (name.includes('スタートデッキ')) return 'starter';
+  if (name === 'PRカード') return 'promo';
+  return 'other';
+}
+
+function renderProductOptions(selected) {
+  const category = productType.value;
+  const names = [...productCatalog].filter(([, type]) => !category || type === category)
+    .map(([name]) => name);
+  product.replaceChildren(new Option('모든 상품', ''), ...names.map((name) => new Option(name, name)));
+  product.value = names.includes(selected) ? selected : '';
+}
+
 function matchingTagKeys(query) {
   const term = normalize(query).replace(/^#/, '');
   if (!term) return null;
@@ -178,9 +198,17 @@ function render() {
   }
   const query = normalize(search.value);
   const selection = type.value;
+  bloomLevel.parentElement.hidden = selection !== 'character';
+  if (bloomLevel.parentElement.hidden) bloomLevel.value = '';
+  const level = bloomLevel.value;
+  const selectedProduct = product.value;
+  const selectedProductType = productType.value;
   const mainTags = matchingTagKeys(query);
   const filterTags = matchingTagKeys(tagSearch.value);
   matches = cards.filter((card) => (!selection || card.cardTypeCode === selection) &&
+    (!selectedProduct || card.cardSets?.includes(selectedProduct)) &&
+    (!selectedProductType || card.cardSets?.some((name) => productCatalog.get(name) === selectedProductType)) &&
+    (!level || card.bloomLevelCode === level) &&
     (!filterTags || hasMatchingTag(card, filterTags, tagScope.value)) &&
     (!query || (mainTags && hasMatchingTag(card, mainTags)) ||
       (!query.startsWith('#') && card.searchValues.some((value) => value.includes(query)))));
@@ -218,6 +246,21 @@ async function load() {
     type.replaceChildren(new Option('모든 종류', ''),
       ...[...available].map((code) => new Option(types[code] ?? code, code)));
     if (available.has(selected)) type.value = selected;
+    const selectedProduct = product.disabled ? params.get('product') : product.value;
+    const products = new Set(cards.flatMap((card) => card.cardSets ?? []));
+    productCatalog = new Map([...products].sort((a, b) => a.localeCompare(b, 'ja'))
+      .map((name) => [name, categoryForProduct(name)]));
+    if (productType.disabled) {
+      productType.value = params.get('productType') ?? '';
+      if (productType.selectedIndex === -1) productType.value = '';
+    }
+    renderProductOptions(selectedProduct);
+    productType.disabled = false;
+    product.disabled = false;
+    if (type.disabled && type.value === 'character') {
+      bloomLevel.value = params.get('bloom') ?? '';
+      if (bloomLevel.selectedIndex === -1) bloomLevel.value = '';
+    }
     search.disabled = false;
     type.disabled = false;
     tagSearch.disabled = false;
@@ -235,6 +278,7 @@ async function load() {
 
 for (const control of filters) {
   control.addEventListener('input', () => {
+    if (control === productType) renderProductOptions(product.value);
     visibleCount = 0;
     render();
   });

@@ -1,0 +1,89 @@
+"""Serve the card library and fetch the current official news on demand."""
+
+import json
+import re
+from functools import partial
+from html.parser import HTMLParser
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import urljoin, urlsplit
+from urllib.request import urlopen
+
+OFFICIAL_NEWS = "https://hololive-official-cardgame.com/news/"
+ARTICLE_PATH = re.compile(r"/(?:news/post|news_detail)/[^/]+/?$")
+ROOT = Path(__file__).resolve().parent.parent
+
+
+class OfficialNewsParser(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.articles = []
+        self.article = None
+        self.field = None
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        if tag == "a":
+            url = urljoin(OFFICIAL_NEWS, attrs.get("href", ""))
+            parts = urlsplit(url)
+            if (
+                parts.scheme == "https"
+                and parts.netloc == urlsplit(OFFICIAL_NEWS).netloc
+                and ARTICLE_PATH.fullmatch(parts.path)
+            ):
+                self.article = {"url": url, "date": "", "title": ""}
+        if self.article is not None:
+            if tag == "time":
+                self.field = "date"
+            elif tag == "p" and "text" in attrs.get("class", "").split():
+                self.field = "title"
+
+    def handle_data(self, data):
+        if self.field is not None:
+            self.article[self.field] += data
+
+    def handle_endtag(self, tag):
+        if (tag == "time" and self.field == "date") or (
+            tag == "p" and self.field == "title"
+        ):
+            self.field = None
+        if tag == "a" and self.article is not None:
+            article = self.article
+            article["title"] = " ".join(article["title"].split())
+            article["date"] = article["date"].strip()
+            if article["title"] and re.fullmatch(r"\d{4}\.\d{2}\.\d{2}", article["date"]):
+                self.articles.append(article)
+            self.article = None
+            self.field = None
+
+
+class Handler(SimpleHTTPRequestHandler):
+    def do_GET(self):
+        if urlsplit(self.path).path != "/api/news":
+            super().do_GET()
+            return
+
+        try:
+            with urlopen(OFFICIAL_NEWS, timeout=8) as response:
+                parser = OfficialNewsParser()
+                parser.feed(response.read().decode(response.headers.get_content_charset() or "utf-8"))
+                parser.close()
+            if not parser.articles:
+                raise ValueError("Official news page returned no recognizable articles")
+        except (OSError, ValueError) as error:
+            self.log_error("Official news request failed: %s", error)
+            self.send_error(502, "Could not load official news")
+            return
+
+        body = json.dumps(parser.articles, ensure_ascii=False).encode("utf-8")
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+
+if __name__ == "__main__":
+    with ThreadingHTTPServer(("127.0.0.1", 8000), partial(Handler, directory=ROOT)) as server:
+        server.serve_forever()
