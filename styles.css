@@ -398,6 +398,16 @@ select { color: #14243c; }
 
 .news-tabs { margin-block-end: 1rem; border-block-end: 1px solid var(--line); }
 
+.events-period:not([hidden]) {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: .5rem;
+  margin-block: .75rem;
+}
+.events-period p { margin: 0; text-align: center; font-size: .9rem; font-weight: 700; }
+.events-period button { min-width: 44px; min-height: 44px; font-size: 1.35rem; }
+.events-period button:disabled { opacity: .45; cursor: default; }
 .events-scroll {
   max-height: min(68dvh, 44rem);
   overflow: auto;

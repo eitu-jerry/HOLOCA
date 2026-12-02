@@ -1,17 +1,18 @@
+import { formatUpdateTime } from "./update-time.mjs";
+
 const scroll = document.querySelector("#events-scroll");
-const dateRow = document.querySelector("#events-dates");
-const timeRows = document.querySelector("#events-times");
+const timeHeadings = document.querySelector("#events-time-headings");
+const dateRows = document.querySelector("#events-date-rows");
 const status = document.querySelector("#events-status");
 const filter = document.querySelector("#events-filter");
 const kind = document.querySelector("#event-kind");
 const updated = document.querySelector("#events-updated");
 const updatedTime = document.querySelector("#events-updated-time");
+const periodNav = document.querySelector("#events-period");
+const periodLabel = document.querySelector("#events-period-label");
+const previous = document.querySelector("#events-prev");
+const next = document.querySelector("#events-next");
 
-const formatter = new Intl.DateTimeFormat("ko-KR", {
-  timeZone: "Asia/Seoul",
-  dateStyle: "medium",
-  timeStyle: "short",
-});
 const labels = { monthly: "먼슬리", casual: "캐주얼" };
 
 const dayFormatter = new Intl.DateTimeFormat("ko-KR", {
@@ -20,6 +21,25 @@ const dayFormatter = new Intl.DateTimeFormat("ko-KR", {
   day: "numeric",
   weekday: "short",
 });
+
+function groupPeriods(events) {
+  const groups = new Map();
+  for (const event of events) {
+    const day = new Date(event.startsAt.slice(0, 10));
+    const offset = (day.getUTCDay() + 6) % 7;
+    const weekend = offset >= 5;
+    const start = new Date(day);
+    start.setUTCDate(day.getUTCDate() - offset + (weekend ? 5 : 0));
+    const key = start.toISOString().slice(0, 10);
+    if (!groups.has(key)) {
+      const end = new Date(start);
+      end.setUTCDate(start.getUTCDate() + (weekend ? 1 : 4));
+      groups.set(key, { weekend, start, end, events: [] });
+    }
+    groups.get(key).events.push(event);
+  }
+  return [...groups.keys()].sort().map(key => groups.get(key));
+}
 
 function eventLink(event) {
   const link = document.createElement("a");
@@ -43,33 +63,36 @@ function eventLink(event) {
 function render(events) {
   const bySlot = new Map();
   const dates = [...new Set(events.map(event => event.startsAt.slice(0, 10)))].sort();
-  const times = [...new Set(events.map(event => event.startsAt.slice(11, 16)))].sort();
   for (const event of events) {
     if (kind.value && event.kind !== kind.value) continue;
     const slot = event.startsAt.slice(0, 16);
     if (!bySlot.has(slot)) bySlot.set(slot, []);
     bySlot.get(slot).push(event);
   }
+  const times = [...new Set([...bySlot.keys()].map(slot => slot.slice(11, 16)))].sort();
 
-  const corner = dateRow.firstElementChild;
-  dateRow.replaceChildren(corner, ...dates.map(date => {
+  const corner = timeHeadings.firstElementChild;
+  timeHeadings.replaceChildren(corner, ...times.map(time => {
     const header = document.createElement("th");
-    const day = document.createElement("time");
+    const start = document.createElement("time");
     header.scope = "col";
-    day.dateTime = date;
-    day.textContent = dayFormatter.format(new Date(date));
-    header.append(day);
+    start.dateTime = time;
+    start.textContent = time;
+    header.append(start);
     return header;
   }));
 
-  timeRows.replaceChildren(...times.map(time => {
+  dateRows.replaceChildren(...dates.map(date => {
     const row = document.createElement("tr");
     const header = document.createElement("th");
+    const day = document.createElement("time");
     header.scope = "row";
-    header.textContent = time;
+    day.dateTime = date;
+    day.textContent = dayFormatter.format(new Date(date));
+    header.append(day);
     row.append(header);
 
-    for (const date of dates) {
+    for (const time of times) {
       const cell = document.createElement("td");
       const slot = bySlot.get(`${date}T${time}`) ?? [];
       cell.append(...slot.map(eventLink));
@@ -90,16 +113,42 @@ try {
   const now = new Date();
   const today = new Date(now.getTime() + 9 * 60 * 60 * 1000).toISOString().slice(0, 10);
   const upcoming = events.filter(event => event.startsAt.slice(0, 10) >= today);
-  render(upcoming);
+  const periods = groupPeriods(upcoming);
+  let periodIndex = 0;
+
+  function showPeriod() {
+    const period = periods[periodIndex];
+    previous.disabled = periodIndex === 0;
+    next.disabled = periodIndex === periods.length - 1;
+    periodLabel.textContent = `${period.weekend ? "주말" : "평일"} · ${dayFormatter.format(period.start)} ~ ${dayFormatter.format(period.end)}`;
+    render(period.events);
+    scroll.scrollTop = 0;
+    scroll.scrollLeft = 0;
+  }
+
+  if (periods.length) {
+    periodNav.hidden = false;
+    showPeriod();
+    previous.addEventListener("click", () => {
+      periodIndex -= 1;
+      showPeriod();
+    });
+    next.addEventListener("click", () => {
+      periodIndex += 1;
+      showPeriod();
+    });
+    kind.addEventListener("change", () => render(periods[periodIndex].events));
+  } else {
+    render([]);
+  }
 
   const fetched = new Date(fetchedAt);
   if (Number.isFinite(fetched.getTime())) {
     updatedTime.dateTime = fetchedAt;
-    updatedTime.textContent = formatter.format(fetched);
+    updatedTime.textContent = formatUpdateTime(fetched);
     updated.hidden = false;
   }
   filter.hidden = upcoming.length === 0;
-  kind.addEventListener("change", () => render(upcoming));
 } catch {
   status.textContent = "대회 일정을 불러오지 못했습니다. 부시나비 공식 일정에서 확인해 주세요.";
 }

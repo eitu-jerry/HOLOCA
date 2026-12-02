@@ -1,17 +1,10 @@
+import { formatUpdateTime } from "./update-time.mjs";
+
 const list = document.querySelector("#news-list");
 const status = document.querySelector("#news-status");
 const retry = document.querySelector("#news-retry");
 const updated = document.querySelector("#news-updated");
 const updatedTime = document.querySelector("#news-updated-time");
-const dateFormatter = new Intl.DateTimeFormat("ko-KR", {
-  timeZone: "Asia/Seoul",
-  year: "numeric",
-  month: "long",
-  day: "numeric",
-  hour: "2-digit",
-  minute: "2-digit",
-  hourCycle: "h23",
-});
 
 async function loadNews() {
   status.hidden = false;
@@ -63,7 +56,7 @@ async function loadNews() {
     const fetchedAt = Date.parse(news.fetchedAt);
     if (Number.isFinite(fetchedAt)) {
       updatedTime.dateTime = news.fetchedAt;
-      updatedTime.textContent = dateFormatter.format(fetchedAt);
+      updatedTime.textContent = formatUpdateTime(fetchedAt);
     }
     updated.hidden = !Number.isFinite(fetchedAt);
     if (document.activeElement === status) list.querySelector("a").focus();

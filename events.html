@@ -24,8 +24,7 @@
     <main id="main-content" tabindex="-1">
       <header class="intro">
         <h1>한국 홀로카 대회 일정</h1>
-        <p>한국 매장의 일본어판 먼슬리·캐주얼 일정을 한국 시간으로 표시합니다.</p>
-        <p id="events-updated" class="news-meta" hidden>마지막 갱신 <time id="events-updated-time"></time> (한국 시간)</p>
+        <p id="events-updated" class="news-meta" hidden>마지막 갱신 : <time id="events-updated-time"></time> (한국 시간)</p>
       </header>
       <nav class="news-tabs site-nav" aria-label="소식 보기">
         <a href="./news.html">공식 공지</a>
@@ -34,7 +33,6 @@
       <nav class="news-sources" aria-label="대회 일정 관련 링크">
         <a class="secondary" href="https://www.en.bushi-navi.com/event?game_title_id%5B%5D=108&amp;country_id=170">부시나비 공식 일정</a>
       </nav>
-      <p id="events-status" class="status" role="status">대회 일정을 불러오는 중…</p>
       <p id="events-filter" hidden>
         <label for="event-kind">대회 유형</label>
         <select id="event-kind">
@@ -43,10 +41,16 @@
           <option value="casual">캐주얼</option>
         </select>
       </p>
+      <nav id="events-period" class="events-period" aria-label="일정 구간 이동" hidden>
+        <button id="events-prev" class="secondary" type="button" aria-label="이전 일정 구간">‹</button>
+        <p id="events-period-label" aria-live="polite"></p>
+        <button id="events-next" class="secondary" type="button" aria-label="다음 일정 구간">›</button>
+      </nav>
+      <p id="events-status" class="status" role="status">대회 일정을 불러오는 중…</p>
       <div id="events-scroll" class="events-scroll" role="region" aria-label="한국 매장 대회 일정표" tabindex="0" hidden>
-        <table class="events-grid" aria-label="날짜와 시간별 대회 일정">
-          <thead><tr id="events-dates"><th scope="col">시간</th></tr></thead>
-          <tbody id="events-times"></tbody>
+        <table class="events-grid" aria-label="시작 시간과 날짜별 대회 일정">
+          <thead><tr id="events-time-headings"><th scope="col">날짜</th></tr></thead>
+          <tbody id="events-date-rows"></tbody>
         </table>
       </div>
     </main>
