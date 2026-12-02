@@ -277,7 +277,8 @@ export function cardSections(card, translations, { original = false, includeQa =
   const { ko, ja, en } = card.translations;
   const field = (k, j, e) => original ? j : translatedField(translations, k, j, e);
   const sections = [[original ? '能力テキスト' : '효과', [field(ko?.abilityText, ja?.abilityText, en?.abilityText)]]];
-  const keywordHeading = keywordLabels[card.keyword?.typeCode]?.[original ? 1 : 0] ?? (original ? 'キーワード' : '키워드');
+  const keywordLabel = keywordLabels[card.keyword?.typeCode]?.[original ? 1 : 0];
+  const keywordHeading = keywordLabel ?? (original ? 'キーワード' : '키워드');
   for (const [key, heading, usage] of oshiSkills) {
     const name = field(ko?.[key]?.name, ja?.[key]?.name, en?.[key]?.name);
     const effect = field(ko?.[key]?.effect, ja?.[key]?.effect, en?.[key]?.effect);
@@ -288,7 +289,7 @@ export function cardSections(card, translations, { original = false, includeQa =
     const cost = oshiPowerCosts[card.cardNumber]?.[key];
     sections.push([original ? heading : originalHeadings[heading], [name, description], { skill: true, usage: original ? oshiUsageJa[key] : usage, cost }]);
   }
-  sections.push([keywordHeading, ['name', 'effect'].map((part) => field(ko?.keyword?.[part], ja?.keyword?.[part], en?.keyword?.[part]))]);
+  sections.push([keywordHeading, ['name', 'effect'].map((part) => field(ko?.keyword?.[part], ja?.keyword?.[part], en?.keyword?.[part])), keywordLabel ? { skill: true } : undefined]);
   const artsCount = original ? Math.max(ja?.arts?.length ?? 0, card.arts?.length ?? 0)
     : Math.max(ko?.arts?.length ?? 0, ja?.arts?.length ?? 0, en?.arts?.length ?? 0, card.arts?.length ?? 0);
   for (let index = 0; index < artsCount; index++) {
@@ -334,7 +335,21 @@ export function cardSections(card, translations, { original = false, includeQa =
     const prefix = heading === 'キーワード' ? text.match(keywordPrefix)?.[1] : undefined;
     const keyword = prefix && Object.values(keywordLabels).find((labels) => labels[1] === prefix);
     const label = keyword?.[original ? 1 : 0] ?? (original ? (heading === '능력' ? '能力テキスト' : heading) : originalHeadings[heading] ?? heading);
-    sections.push([label, [keyword ? withoutKeywordPrefix(line) : line]]);
+    if (keyword) {
+      const entry = withoutKeywordPrefix(line);
+      const body = typeof entry === 'string' ? entry : entry.text;
+      const boundary = body.indexOf('\n');
+      if (boundary > 0) {
+        sections.push([label, [
+          withEntryText(entry, body.slice(0, boundary).trim()),
+          withEntryText(entry, body.slice(boundary + 1).trim()),
+        ], { skill: true }]);
+        continue;
+      }
+      sections.push([label, [entry]]);
+      continue;
+    }
+    sections.push([label, [line]]);
   }
   return includeQa ? sections.concat(qaSections(card, translations, original)) : sections;
 }
