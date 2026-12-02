@@ -1,24 +1,37 @@
-const source = 'https://raw.githubusercontent.com/lichingchester/hololive-ocg-wiki/main/data/cards.json';
-const official = 'https://hololive-official-cardgame.com';
-const pageSize = 24;
-const types = {
-  character: '홀로멤', buzzCharacter: 'Buzz 홀로멤', oshiCharacter: '오시 홀로멤',
-  supportCheer: '옐', supportEvent: '이벤트', supportEventLimited: '이벤트 (LIMITED)',
-  supportFan: '팬', supportItem: '아이템', supportItemLimited: '아이템 (LIMITED)',
-  supportMascot: '마스코트', supportTool: '도구', supportStaffLimited: '스태프 (LIMITED)',
-  unknown: '기타',
-};
+import { readBrowsePage, saveBrowseState } from './browse-state.mjs';
+import {
+  aliasesByCardNumber, aliasesByJapaneseCardName, aliasesByJapaneseNameFragment,
+} from './search-aliases.mjs';
+import { cardTagRelations } from './card-tags.mjs';
+import { loadCardData } from './card-data.mjs?v=subatomo';
+import { artwork, cardSections, showCard, translationText, types } from './card-dialog.mjs?v=subatomo';
+import { normalizeKoreanCardTerms } from './korean-card-terms.mjs?v=subatomo';
+import { bindTranslationToggle, translationEnabled } from './translation-view.mjs';
 
+const pageSize = 24;
 const byId = (id) => document.getElementById(id);
 const search = byId('search');
+const tagSearch = byId('tag-search');
+const tagScope = byId('tag-scope');
 const type = byId('type');
 const refresh = byId('refresh');
 const status = byId('status');
 const dialog = byId('detail');
 let cards = [];
-let page = 1;
+let localTranslations = {};
+let tagCatalog = new Map();
+const params = new URLSearchParams(location.search);
+const filters = [search, type, tagSearch, tagScope];
+search.value = params.get('q') ?? '';
+tagSearch.value = params.get('tag') ?? '';
+const scope = params.get('scope');
+if (scope === 'owned' || scope === 'referenced') tagScope.value = scope;
+if (tagSearch.value || tagScope.value !== 'any') tagSearch.closest('details').open = true;
+let page = readBrowsePage(params);
 let refreshing = false;
 let loadError = false;
+let openCard;
+let modeChangedInDialog = false;
 
 function element(tag, content, className) {
   const node = document.createElement(tag);
@@ -28,94 +41,111 @@ function element(tag, content, className) {
 }
 
 function normalize(text) {
-  return text.normalize('NFKC').toLocaleLowerCase('ko').replace(/\s+/g, '');
+  return normalizeKoreanCardTerms(text.normalize('NFKC')).toLocaleLowerCase('ko').replace(/\s+/g, '');
 }
 
-function safeImageUrl(value) {
-  try {
-    const url = new URL(value);
-    if (url.origin === official && url.pathname.startsWith('/wp-content/images/cardlist/')) return url.href;
-  } catch {
-    return null;
-  }
-  return null;
-}
-
-function artwork(card, lazy) {
-  const frame = element('div', '', 'art');
-  if (!card.image) {
-    frame.textContent = '이미지 없음';
-    return frame;
-  }
-  const img = element('img');
-  img.alt = lazy ? '' : card.name;
-  if (lazy) img.loading = 'lazy';
-  img.addEventListener('error', () => { frame.textContent = '이미지 로드 실패'; }, { once: true });
-  img.src = card.image;
-  frame.append(img);
-  return frame;
-}
-
-function effectSection(parent, heading, entries) {
-  const lines = entries.filter(Boolean);
-  if (!lines.length) return;
-  parent.append(element('h3', heading));
-  for (const line of lines) parent.append(element('p', line));
-}
+const japaneseNameAliases = Object.entries(aliasesByJapaneseNameFragment)
+  .map(([fragment, aliases]) => [normalize(fragment), aliases]);
+const japaneseCardAliases = new Map(Object.entries(aliasesByJapaneseCardName)
+  .map(([name, aliases]) => [normalize(name), aliases]));
 
 function skillLines(skill) {
   return skill ? [skill.name, skill.effect] : [];
 }
 
-function openCard(card) {
-  const ko = card.ko;
-  byId('detail-title').textContent = card.name;
-  const effects = element('div', '', 'effects');
-  effects.append(element('p', [card.cardNumber, types[card.cardTypeCode], card.rarityCode].filter(Boolean).join(' · ')));
-  effectSection(effects, '효과', [ko.abilityText]);
-  effectSection(effects, '오시 스킬', skillLines(ko.oshiSkill));
-  effectSection(effects, 'SP 오시 스킬', skillLines(ko.spOshiSkill));
-  effectSection(effects, '키워드', skillLines(ko.keyword));
-  ko.arts?.forEach((art, index) => {
-    const damage = card.arts?.[index]?.damage;
-    effectSection(effects, art.name || '아츠', [damage != null && `데미지 ${damage}`, art.effect]);
-  });
-  effectSection(effects, '기타', [ko.extra]);
-  for (const qa of ko.qa_items ?? []) {
-    effectSection(effects, qa.title || 'Q&A', [qa.question, qa.answer]);
-  }
-  const link = element('a', '일본어 공식 카드 정보');
-  link.href = `${official}/cardlist/?id=${encodeURIComponent(card.id)}`;
-  link.target = '_blank';
-  link.rel = 'noopener noreferrer';
-  effects.append(link);
-  byId('detail-content').replaceChildren(artwork(card, false), effects);
-  dialog.showModal();
+function effectLines(translation) {
+  if (!translation) return [];
+  return [translation.abilityText, translation.extra, ...skillLines(translation.oshiSkill),
+    ...skillLines(translation.spOshiSkill), ...skillLines(translation.keyword),
+    ...(translation.originalSections ?? []).map(([, text]) => text),
+    ...(translation.arts ?? []).flatMap(skillLines)].filter(Boolean);
+}
+
+function searchValuesFor(card, namesByNumber) {
+  const { ko, ja, en } = card.translations;
+  const japaneseName = normalize(ja?.name || card.name);
+  const effectValues = [ko, ja, en].flatMap(effectLines).map(normalize);
+  const displayedEffects = cardSections(card, localTranslations, { includeQa: false })
+    .flatMap(([, lines]) => lines.filter(Boolean).map((line) => normalize(line.text ?? line)));
+  const relatedText = [japaneseName, ...effectValues].join('\n');
+  const nameAliases = japaneseNameAliases.flatMap(([fragment, aliases]) =>
+    relatedText.includes(fragment) ? aliases : []);
+  const names = [card.cardNumber, card.name, ko?.name, ja?.name, en?.name, ...nameAliases,
+    ...(japaneseCardAliases.get(japaneseName) ?? []),
+    ...(aliasesByCardNumber[card.cardNumber] ?? []), ...namesByNumber.get(card.cardNumber)];
+  return [...new Set([...names.filter(Boolean).map(normalize), ...effectValues, ...displayedEffects])];
 }
 
 function cardTile(card) {
   const item = element('li');
   const button = element('button', '', 'card');
   button.type = 'button';
-  button.append(artwork(card, true), element('strong', card.name),
+  button.setAttribute('aria-haspopup', 'dialog');
+  button.dataset.cardId = card.id;
+  button.append(artwork(card, true), translationText('strong', card.nameEntry),
     element('small', [card.cardNumber, card.rarityCode].filter(Boolean).join(' · ')));
-  button.addEventListener('click', () => openCard(card));
+  button.querySelector('small').translate = false;
+  for (const [relation, label] of [['owned', '보유'], ['referenced', '참조']]) {
+    const tags = card.tagRelations[relation];
+    if (!tags.length) continue;
+    const row = element('small', `${label} `, `tag-row ${relation}`);
+    row.append(...tags.map((key) => element('span', `#${tagLabel(tagCatalog.get(key))}`)));
+    button.append(row);
+  }
+  button.addEventListener('click', () => {
+    openCard = card;
+    showCard(dialog, card, localTranslations, tagCatalog);
+  });
   item.append(button);
   return item;
 }
 
+function tagLabel(tag) {
+  return translationEnabled() ? tag.label : tag.raw;
+}
+
+function renderTagOptions() {
+  byId('tag-options').replaceChildren(...[...tagCatalog.values()]
+    .sort((a, b) => tagLabel(a).localeCompare(tagLabel(b), 'ko'))
+    .map((tag) => new Option(tag.raw, `#${tagLabel(tag)}`)));
+}
+
+function matchingTagKeys(query) {
+  const term = normalize(query).replace(/^#/, '');
+  if (!term) return null;
+  const exact = new Set();
+  const partial = new Set();
+  for (const { key, aliases } of tagCatalog.values()) {
+    const names = [...aliases].map(normalize);
+    if (names.includes(term)) exact.add(key);
+    if (names.some((name) => name.includes(term))) partial.add(key);
+  }
+  return exact.size ? exact : partial;
+}
+
+function hasMatchingTag(card, keys, scope = 'any') {
+  const { owned, referenced } = card.tagRelations;
+  return (scope !== 'referenced' && owned.some((key) => keys.has(key))) ||
+    (scope !== 'owned' && referenced.some((key) => keys.has(key)));
+}
+
 function render() {
   if (!cards.length) {
-    status.textContent = refreshing ? '카드 데이터를 불러오는 중…' : '카드 데이터를 불러오지 못했어요. 새로고침을 눌러 다시 시도해 주세요.';
+    status.textContent = refreshing ? '카드 데이터를 불러오는 중…' : '카드 데이터를 불러오지 못했어요. 데이터 새로고침을 눌러 다시 시도해 주세요.';
     return;
   }
   const query = normalize(search.value);
   const selection = type.value;
+  const mainTags = matchingTagKeys(query);
+  const filterTags = matchingTagKeys(tagSearch.value);
   const matches = cards.filter((card) => (!selection || card.cardTypeCode === selection) &&
-    (!query || card.searchValues.some((value) => value.includes(query))));
+    (!filterTags || hasMatchingTag(card, filterTags, tagScope.value)) &&
+    (!query || (mainTags && hasMatchingTag(card, mainTags)) ||
+      (!query.startsWith('#') && card.searchValues.some((value) => value.includes(query)))));
   const pageCount = Math.max(1, Math.ceil(matches.length / pageSize));
   page = Math.min(pageCount, Math.max(1, page));
-  const summary = matches.length ? `카드 ${matches.length.toLocaleString('ko')}개` : '검색 결과가 없어요.';
+  saveBrowseState(filters, page, { scope: 'any' });
+  const summary = matches.length ? `카드 ${matches.length.toLocaleString('ko')}개` : '검색 결과가 없어요. 검색어나 필터를 바꿔 보세요.';
   const update = refreshing ? ' · 데이터 확인 중…' : loadError ? ' · 갱신 실패, 기존 데이터 표시 중' : '';
   status.textContent = summary + update;
   byId('cards').replaceChildren(...matches.slice((page - 1) * pageSize, page * pageSize).map(cardTile));
@@ -130,27 +160,30 @@ async function load() {
   refresh.disabled = true;
   render();
   try {
-    const response = await fetch(source, { cache: 'no-cache', signal: AbortSignal.timeout(30000) });
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    const data = await response.json();
-    const incoming = data.filter((card) => card.id && card.cardNumber && card.translations?.ko?.name);
-    if (!incoming.length) throw new Error('한국어 카드 없음');
-    cards = incoming.map((card) => {
-      const ko = card.translations.ko;
-      return {
-        ...card, ko, name: ko.name, image: safeImageUrl(card.imageUrl),
-        searchValues: [card.cardNumber, ko.name, card.translations.ja?.name, card.translations.en?.name]
-          .filter(Boolean).map(normalize),
-      };
-    }).sort((a, b) => a.cardNumber.localeCompare(b.cardNumber, 'en', { numeric: true }) ||
+    const { incoming, translations, tagCatalog: nextTagCatalog } = await loadCardData();
+    localTranslations = translations;
+    const namesByNumber = new Map();
+    for (const { cardNumber, name } of incoming) {
+      if (!namesByNumber.has(cardNumber)) namesByNumber.set(cardNumber, new Set());
+      namesByNumber.get(cardNumber).add(name);
+    }
+    cards = incoming.map((card) => ({
+      ...card,
+      searchValues: searchValuesFor(card, namesByNumber),
+      tagRelations: cardTagRelations(card, nextTagCatalog, effectLines),
+    })).sort((a, b) => a.cardNumber.localeCompare(b.cardNumber, 'en', { numeric: true }) ||
       Number(a.id) - Number(b.id));
-    const selected = type.value;
+    tagCatalog = nextTagCatalog;
+    renderTagOptions();
+    const selected = type.disabled ? params.get('type') : type.value;
     const available = new Set(cards.map((card) => card.cardTypeCode).filter(Boolean));
     type.replaceChildren(new Option('모든 종류', ''),
       ...[...available].map((code) => new Option(types[code] ?? code, code)));
     if (available.has(selected)) type.value = selected;
     search.disabled = false;
     type.disabled = false;
+    tagSearch.disabled = false;
+    tagScope.disabled = false;
     loadError = false;
   } catch (error) {
     console.error('카드 데이터 로드 실패', error);
@@ -162,15 +195,33 @@ async function load() {
   }
 }
 
-for (const control of [search, type]) {
+for (const control of filters) {
   control.addEventListener('input', () => { page = 1; render(); });
 }
 for (const [id, delta] of [['prev', -1], ['next', 1]]) {
   byId(id).addEventListener('click', () => {
     page += delta;
     render();
-    search.scrollIntoView({ block: 'nearest' });
+    status.focus({ preventScroll: true });
+    status.scrollIntoView({ block: 'start' });
   });
 }
 refresh.addEventListener('click', load);
+bindTranslationToggle(() => {
+  renderTagOptions();
+  if (dialog.open && openCard) {
+    modeChangedInDialog = true;
+    showCard(dialog, openCard, localTranslations, tagCatalog);
+  } else render();
+});
+dialog.addEventListener('close', () => {
+  const focusedId = String(openCard?.id ?? '');
+  openCard = undefined;
+  if (modeChangedInDialog) {
+    modeChangedInDialog = false;
+    render();
+    [...byId('cards').querySelectorAll('button')].find((button) => button.dataset.cardId === focusedId)
+      ?.focus({ preventScroll: true });
+  }
+});
 load();

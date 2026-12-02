@@ -2,37 +2,69 @@
 <html lang="ko">
 <head>
   <meta charset="utf-8">
+  <meta name="theme-color" content="#f4f7fc">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="홀로라이브 OCG 카드 이미지와 한국어 팬 번역을 검색하세요.">
   <title>홀로카 카드 라이브러리</title>
-  <link rel="stylesheet" href="./styles.css">
-  <script type="module" src="./app.mjs"></script>
+  <link rel="preconnect" href="https://hololive-official-cardgame.com">
+  <link rel="preconnect" href="https://raw.githubusercontent.com" crossorigin>
+  <link rel="stylesheet" href="./styles.css?v=original-labels">
+  <script type="module" src="./app.mjs?v=subatomo"></script>
 </head>
 <body>
+  <a class="skip-link" href="#main-content">본문으로 건너뛰기</a>
   <header class="masthead">
-    <div class="shell bar"><span class="mark" aria-hidden="true">✦</span> hololive OCG</div>
-  </header>
-  <main class="shell">
-    <section class="intro">
-      <h1>홀로카 카드 라이브러리</h1>
-      <p>공식 카드 이미지와 한국어 팬 번역을 한곳에서 찾아보세요.</p>
-    </section>
-    <section aria-label="카드 검색">
-      <div class="controls">
-        <label>카드 검색<input id="search" type="search" placeholder="이름 또는 카드 번호 (예: hBP01-104)" disabled></label>
-        <label>카드 종류<select id="type" disabled><option value="">모든 종류</option></select></label>
-        <button id="refresh" class="secondary" type="button">새로고침</button>
-      </div>
-      <p id="status" class="status" role="status">카드 데이터를 불러오는 중…</p>
-      <ul id="cards" class="grid"></ul>
-      <nav id="pages" class="pages" aria-label="검색 결과 페이지" hidden>
-        <button id="prev" class="secondary" type="button">이전</button>
-        <span id="page-number"></span>
-        <button id="next" class="secondary" type="button">다음</button>
+    <div class="shell bar">
+      <a class="brand" href="./"><span class="mark" aria-hidden="true">✦</span><span translate="no">HOLOCA</span></a>
+      <label class="translation-toggle"><input type="checkbox" role="switch" name="translation" data-translation-toggle checked> 한국어 번역</label>
+      <nav class="site-nav" aria-label="라이브러리 메뉴">
+        <a href="./" aria-current="page">카드 라이브러리</a>
+        <a href="./decks.html">대회 덱</a>
       </nav>
-    </section>
-    <footer>카드 효과는 비공식 번역입니다. <a href="https://github.com/lichingchester/hololive-ocg-wiki">번역 데이터</a> · <a href="https://hololive-official-cardgame.com/cardlist/">공식 카드 목록</a></footer>
-  </main>
+    </div>
+  </header>
+  <div class="shell">
+    <main id="main-content" tabindex="-1">
+      <section class="intro">
+        <h1>카드 라이브러리</h1>
+        <p>카드 이름과 효과를 검색하고 한국어 번역을 확인하세요.</p>
+      </section>
+      <section aria-label="카드 검색">
+        <div class="filter-panel">
+          <div class="controls">
+            <label>카드 검색<input id="search" name="q" type="search" autocomplete="off" spellcheck="false" placeholder="이름, 카드 번호, 효과 또는 #태그…" disabled></label>
+            <label>카드 종류<select id="type" name="type" disabled><option value="">모든 종류</option></select></label>
+            <button id="refresh" class="secondary" type="button">데이터 새로고침</button>
+          </div>
+          <details class="tag-filter">
+            <summary>태그 필터</summary>
+            <div class="tag-controls">
+              <label>태그 검색<input id="tag-search" name="tag" type="search" autocomplete="off" spellcheck="false" list="tag-options" placeholder="예: 노래, 마법, JP…" disabled></label>
+              <datalist id="tag-options"></datalist>
+              <label>태그 관계<select id="tag-scope" name="scope" disabled>
+                <option value="any">보유 또는 참조</option>
+                <option value="owned">보유만</option>
+                <option value="referenced">참조만</option>
+              </select></label>
+            </div>
+          </details>
+        </div>
+        <p id="status" class="status" tabindex="-1" role="status">카드 데이터를 불러오는 중…</p>
+        <ul id="cards" class="grid" role="list"></ul>
+        <nav id="pages" class="pages" aria-label="검색 결과 페이지" hidden>
+          <button id="prev" class="secondary" type="button">이전</button>
+          <span id="page-number"></span>
+          <button id="next" class="secondary" type="button">다음</button>
+        </nav>
+      </section>
+    </main>
+    <footer>
+      <div>HOLOCA는 비공식 팬 사이트입니다. 운영자는 이 사이트에 대해 권리를 주장하지 않습니다.</div>
+      <div>hololive OFFICIAL CARD GAME 및 카드 이미지·원문 © COVER</div>
+      <div>한국어 카드 효과는 HOLOCA 자체 번역을 우선 표시합니다. <a href="https://github.com/lichingchester/hololive-ocg-wiki">카드 데이터·보완 번역 출처</a></div>
+      <div><a href="https://hololive-official-cardgame.com/cardlist/">공식 카드 목록</a> · <a href="https://hololivepro.com/en/terms/">COVER 2차 창작 가이드라인</a></div>
+    </footer>
+  </div>
   <dialog id="detail" aria-labelledby="detail-title">
     <div class="dialog-top"><h2 id="detail-title"></h2><form method="dialog"><button class="secondary">닫기</button></form></div>
     <div id="detail-content"></div>
