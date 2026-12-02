@@ -26,6 +26,7 @@ body { margin: 0; font-size: var(--text-body); line-height: 1.5; }
 h1 { margin: 0; font-size: var(--text-display); line-height: 1.2; letter-spacing: -.045em; text-wrap: balance; }
 p { line-height: 1.6; }
 .intro p, .status, footer { color: var(--muted); }
+.library-attribution { margin-top: .75rem; color: var(--muted); font-size: var(--text-meta); }
 .controls { display: grid; grid-template-columns: minmax(0, 1fr) minmax(9rem, 14rem) auto; align-items: end; gap: .85rem; }
 label { display: grid; gap: .45rem; font-size: var(--text-label); font-weight: 600; }
 button, input, select { font: inherit; color: inherit; }

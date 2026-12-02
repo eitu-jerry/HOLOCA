@@ -1,4 +1,4 @@
-import { readBrowsePage, saveBrowseState } from './browse-state.mjs';
+import { saveBrowseState } from './browse-state.mjs';
 import {
   aliasesByCardNumber, aliasesByJapaneseCardName, aliasesByJapaneseNameFragment,
 } from './search-aliases.mjs';
@@ -17,7 +17,11 @@ const type = byId('type');
 const refresh = byId('refresh');
 const status = byId('status');
 const dialog = byId('detail');
+const cardList = byId('cards');
+const loadMore = byId('load-more');
 let cards = [];
+let matches = [];
+let visibleCount = 0;
 let localTranslations = {};
 let tagCatalog = new Map();
 const params = new URLSearchParams(location.search);
@@ -27,7 +31,6 @@ tagSearch.value = params.get('tag') ?? '';
 const scope = params.get('scope');
 if (scope === 'owned' || scope === 'referenced') tagScope.value = scope;
 if (tagSearch.value || tagScope.value !== 'any') tagSearch.closest('details').open = true;
-let page = readBrowsePage(params);
 let refreshing = false;
 let loadError = false;
 let openCard;
@@ -129,8 +132,32 @@ function hasMatchingTag(card, keys, scope = 'any') {
     (scope !== 'owned' && referenced.some((key) => keys.has(key)));
 }
 
+const observer = typeof IntersectionObserver === 'function'
+  ? new IntersectionObserver((entries) => {
+    if (entries.some((entry) => entry.isIntersecting)) appendCards();
+  }, { rootMargin: '0px 0px 320px' })
+  : null;
+
+function updateLoadMore() {
+  observer?.unobserve(loadMore);
+  loadMore.hidden = visibleCount >= matches.length;
+  if (!loadMore.hidden) observer?.observe(loadMore);
+}
+
+function appendCards() {
+  if (loadMore.hidden) return;
+  const batch = matches.slice(visibleCount, visibleCount + pageSize);
+  cardList.append(...batch.map(cardTile));
+  visibleCount += batch.length;
+  updateLoadMore();
+}
+
 function render() {
   if (!cards.length) {
+    matches = [];
+    visibleCount = 0;
+    cardList.replaceChildren();
+    updateLoadMore();
     status.textContent = refreshing ? '카드 데이터를 불러오는 중…' : '카드 데이터를 불러오지 못했어요. 데이터 새로고침을 눌러 다시 시도해 주세요.';
     return;
   }
@@ -138,21 +165,17 @@ function render() {
   const selection = type.value;
   const mainTags = matchingTagKeys(query);
   const filterTags = matchingTagKeys(tagSearch.value);
-  const matches = cards.filter((card) => (!selection || card.cardTypeCode === selection) &&
+  matches = cards.filter((card) => (!selection || card.cardTypeCode === selection) &&
     (!filterTags || hasMatchingTag(card, filterTags, tagScope.value)) &&
     (!query || (mainTags && hasMatchingTag(card, mainTags)) ||
       (!query.startsWith('#') && card.searchValues.some((value) => value.includes(query)))));
-  const pageCount = Math.max(1, Math.ceil(matches.length / pageSize));
-  page = Math.min(pageCount, Math.max(1, page));
-  saveBrowseState(filters, page, { scope: 'any' });
+  visibleCount = Math.min(matches.length, Math.max(pageSize, visibleCount));
+  saveBrowseState(filters, 1, { scope: 'any' });
   const summary = matches.length ? `카드 ${matches.length.toLocaleString('ko')}개` : '검색 결과가 없어요. 검색어나 필터를 바꿔 보세요.';
   const update = refreshing ? ' · 데이터 확인 중…' : loadError ? ' · 갱신 실패, 기존 데이터 표시 중' : '';
   status.textContent = summary + update;
-  byId('cards').replaceChildren(...matches.slice((page - 1) * pageSize, page * pageSize).map(cardTile));
-  byId('pages').hidden = pageCount < 2;
-  byId('page-number').textContent = `${page} / ${pageCount}`;
-  byId('prev').disabled = page === 1;
-  byId('next').disabled = page === pageCount;
+  cardList.replaceChildren(...matches.slice(0, visibleCount).map(cardTile));
+  updateLoadMore();
 }
 
 async function load() {
@@ -196,16 +219,12 @@ async function load() {
 }
 
 for (const control of filters) {
-  control.addEventListener('input', () => { page = 1; render(); });
-}
-for (const [id, delta] of [['prev', -1], ['next', 1]]) {
-  byId(id).addEventListener('click', () => {
-    page += delta;
+  control.addEventListener('input', () => {
+    visibleCount = 0;
     render();
-    status.focus({ preventScroll: true });
-    status.scrollIntoView({ block: 'start' });
   });
 }
+loadMore.addEventListener('click', appendCards);
 refresh.addEventListener('click', load);
 bindTranslationToggle(() => {
   renderTagOptions();
@@ -220,7 +239,7 @@ dialog.addEventListener('close', () => {
   if (modeChangedInDialog) {
     modeChangedInDialog = false;
     render();
-    [...byId('cards').querySelectorAll('button')].find((button) => button.dataset.cardId === focusedId)
+    [...cardList.querySelectorAll('button')].find((button) => button.dataset.cardId === focusedId)
       ?.focus({ preventScroll: true });
   }
 });
