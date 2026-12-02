@@ -1,0 +1,69 @@
+name: Deploy GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '7,37 * * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: github-pages
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      publish: ${{ steps.news.outputs.publish }}
+    steps:
+      - uses: actions/checkout@v6
+      - name: Generate and compare official news
+        id: news
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PUBLISHED_NEWS: https://eitu-jerry.github.io/HOLOCA/data/news.json
+        run: |
+          mkdir -p _site/data
+          python3 scripts/serve.py --export-news _site/data/news.json
+          if [[ "$EVENT_NAME" == schedule ]]; then
+            status=$(curl --silent --show-error --max-time 15 --retry 2 \
+              --output "$RUNNER_TEMP/published-news.json" --write-out '%{http_code}' \
+              "$PUBLISHED_NEWS?run=$GITHUB_RUN_ID")
+            case "$status" in
+              200) if cmp -s _site/data/news.json "$RUNNER_TEMP/published-news.json"; then
+                     echo "publish=false" >> "$GITHUB_OUTPUT"
+                     exit 0
+                   fi ;;
+              404) ;;
+              *) echo "Unable to check published news (HTTP $status)" >&2; exit 1 ;;
+            esac
+          fi
+          echo "publish=true" >> "$GITHUB_OUTPUT"
+      - name: Assemble static site
+        if: steps.news.outputs.publish == 'true'
+        run: |
+          cp -- *.html *.mjs styles.css _site/
+          cp -- data/*.json data/*.mjs _site/data/
+      - uses: actions/upload-pages-artifact@v4
+        if: steps.news.outputs.publish == 'true'
+        with:
+          path: _site
+
+  deploy:
+    if: needs.build.outputs.publish == 'true'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v4
+        id: deployment

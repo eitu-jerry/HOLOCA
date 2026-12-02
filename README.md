@@ -24,7 +24,7 @@ python3 scripts/serve.py
 
 ## 최신 소식
 
-상단 메뉴의 **최신 소식**을 열거나 새로고침할 때 서버가 [일본어판 공식 공지](https://hololive-official-cardgame.com/news/)를 요청합니다. 목록은 일본어 원문 제목으로 표시합니다. 이 기능을 사용하려면 위 실행 명령으로 서버를 시작합니다.
+상단 메뉴의 **최신 소식**에서 [일본어판 공식 공지](https://hololive-official-cardgame.com/news/)의 제목을 일본어 원문으로 볼 수 있습니다. GitHub Actions는 매시 7분과 37분에 목록을 확인하고, 변경된 경우 GitHub Pages에 배포합니다. Actions의 **Deploy GitHub Pages**에서 수동으로도 갱신할 수 있습니다. 로컬 서버는 페이지를 열거나 새로고침할 때 공식 공지를 바로 요청합니다.
 
 ## 대회 덱
 

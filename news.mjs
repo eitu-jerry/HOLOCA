@@ -9,7 +9,7 @@ async function loadNews() {
   retry.hidden = true;
 
   try {
-    const response = await fetch("./api/news", { cache: "no-store" });
+    const response = await fetch("./data/news.json", { cache: "no-store" });
     if (!response.ok) throw new Error(`News request failed (${response.status})`);
 
     const articles = await response.json();

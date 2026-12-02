@@ -1,5 +1,6 @@
 """Serve the card library and fetch the current official news on demand."""
 
+import argparse
 import json
 import re
 from functools import partial
@@ -57,25 +58,34 @@ class OfficialNewsParser(HTMLParser):
             self.field = None
 
 
+def fetch_news():
+    with urlopen(OFFICIAL_NEWS, timeout=8) as response:
+        parser = OfficialNewsParser()
+        parser.feed(response.read().decode(response.headers.get_content_charset() or "utf-8"))
+        parser.close()
+    if not parser.articles:
+        raise ValueError("Official news page returned no recognizable articles")
+    return (json.dumps(parser.articles, ensure_ascii=False) + "\n").encode("utf-8")
+
+
+def export_news(path):
+    body = fetch_news()
+    path.write_bytes(body)
+
+
 class Handler(SimpleHTTPRequestHandler):
     def do_GET(self):
-        if urlsplit(self.path).path != "/api/news":
+        if urlsplit(self.path).path not in ("/api/news", "/data/news.json"):
             super().do_GET()
             return
 
         try:
-            with urlopen(OFFICIAL_NEWS, timeout=8) as response:
-                parser = OfficialNewsParser()
-                parser.feed(response.read().decode(response.headers.get_content_charset() or "utf-8"))
-                parser.close()
-            if not parser.articles:
-                raise ValueError("Official news page returned no recognizable articles")
+            body = fetch_news()
         except (OSError, ValueError) as error:
             self.log_error("Official news request failed: %s", error)
             self.send_error(502, "Could not load official news")
             return
 
-        body = json.dumps(parser.articles, ensure_ascii=False).encode("utf-8")
         self.send_response(200)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Cache-Control", "no-store")
@@ -85,5 +95,11 @@ class Handler(SimpleHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    with ThreadingHTTPServer(("127.0.0.1", 8000), partial(Handler, directory=ROOT)) as server:
-        server.serve_forever()
+    cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument("--export-news", type=Path, metavar="PATH")
+    args = cli.parse_args()
+    if args.export_news:
+        export_news(args.export_news)
+    else:
+        with ThreadingHTTPServer(("127.0.0.1", 8000), partial(Handler, directory=ROOT)) as server:
+            server.serve_forever()
