@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="홀로라이브 OCG 카드 이미지와 한국어 팬 번역을 검색하세요.">
+  <title>홀로카 카드 라이브러리</title>
+  <link rel="stylesheet" href="./styles.css">
+  <script type="module" src="./app.mjs"></script>
+</head>
+<body>
+  <header class="masthead">
+    <div class="shell bar"><span class="mark" aria-hidden="true">✦</span> hololive OCG</div>
+  </header>
+  <main class="shell">
+    <section class="intro">
+      <h1>홀로카 카드 라이브러리</h1>
+      <p>공식 카드 이미지와 한국어 팬 번역을 한곳에서 찾아보세요.</p>
+    </section>
+    <section aria-label="카드 검색">
+      <div class="controls">
+        <label>카드 검색<input id="search" type="search" placeholder="이름 또는 카드 번호 (예: hBP01-104)" disabled></label>
+        <label>카드 종류<select id="type" disabled><option value="">모든 종류</option></select></label>
+        <button id="refresh" class="secondary" type="button">새로고침</button>
+      </div>
+      <p id="status" class="status" role="status">카드 데이터를 불러오는 중…</p>
+      <ul id="cards" class="grid"></ul>
+      <nav id="pages" class="pages" aria-label="검색 결과 페이지" hidden>
+        <button id="prev" class="secondary" type="button">이전</button>
+        <span id="page-number"></span>
+        <button id="next" class="secondary" type="button">다음</button>
+      </nav>
+    </section>
+    <footer>카드 효과는 비공식 번역입니다. <a href="https://github.com/lichingchester/hololive-ocg-wiki">번역 데이터</a> · <a href="https://hololive-official-cardgame.com/cardlist/">공식 카드 목록</a></footer>
+  </main>
+  <dialog id="detail" aria-labelledby="detail-title">
+    <div class="dialog-top"><h2 id="detail-title"></h2><form method="dialog"><button class="secondary">닫기</button></form></div>
+    <div id="detail-content"></div>
+  </dialog>
+</body>
+</html>
