@@ -17,6 +17,21 @@ const type = byId('type');
 const refresh = byId('refresh');
 const status = byId('status');
 const dialog = byId('detail');
+let pressedBackdrop = false;
+
+function isBackdropClick(event) {
+  const { left, top, right, bottom } = dialog.getBoundingClientRect();
+  return event.target === dialog && (event.clientX < left || event.clientX >= right
+    || event.clientY < top || event.clientY >= bottom);
+}
+
+dialog.addEventListener('pointerdown', (event) => {
+  pressedBackdrop = event.button === 0 && isBackdropClick(event);
+});
+dialog.addEventListener('click', (event) => {
+  if (pressedBackdrop && isBackdropClick(event)) dialog.close();
+  pressedBackdrop = false;
+});
 const cardList = byId('cards');
 const loadMore = byId('load-more');
 let cards = [];
