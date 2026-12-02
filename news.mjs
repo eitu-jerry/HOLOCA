@@ -31,9 +31,10 @@ async function loadNews() {
       return;
     }
 
-    const items = articles.map(({ url, date, title }) => {
+    const items = articles.map(({ url, date, title, imageUrl }) => {
       const item = document.createElement("li");
       const link = document.createElement("a");
+      const text = document.createElement("div");
       const time = document.createElement("time");
       const headline = document.createElement("strong");
 
@@ -43,7 +44,18 @@ async function loadNews() {
       time.textContent = date;
       headline.textContent = title;
 
-      link.append(time, headline);
+      if (imageUrl) {
+        const image = document.createElement("img");
+        image.className = "news-thumbnail";
+        image.alt = "";
+        image.loading = "lazy";
+        image.addEventListener("error", () => image.remove(), { once: true });
+        image.src = imageUrl;
+        link.append(image);
+      }
+      text.className = "news-copy";
+      text.append(time, headline);
+      link.append(text);
       item.append(link);
       return item;
     });

@@ -3,9 +3,11 @@
 import argparse
 import json
 import re
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from functools import partial
 from html.parser import HTMLParser
+from http.client import HTTPException
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urljoin, urlsplit
@@ -59,6 +61,37 @@ class OfficialNewsParser(HTMLParser):
             self.field = None
 
 
+class OpenGraphImageParser(HTMLParser):
+    def __init__(self, page_url):
+        super().__init__()
+        self.page_url = page_url
+        self.image_url = None
+
+    def handle_starttag(self, tag, attrs):
+        if tag != "meta" or self.image_url:
+            return
+        attrs = dict(attrs)
+        if attrs.get("property") != "og:image":
+            return
+        content = (attrs.get("content") or "").strip()
+        if content:
+            url = urljoin(self.page_url, content)
+            parts = urlsplit(url)
+            if parts.scheme == "https" and parts.hostname:
+                self.image_url = url
+
+
+def fetch_article_image(url):
+    try:
+        with urlopen(url, timeout=4) as response:
+            parser = OpenGraphImageParser(response.geturl())
+            html = response.read(256 * 1024)
+            parser.feed(html.decode(response.headers.get_content_charset() or "utf-8", errors="replace"))
+            return parser.image_url
+    except (OSError, HTTPException, ValueError, LookupError):
+        return None
+
+
 def fetch_news():
     with urlopen(OFFICIAL_NEWS, timeout=8) as response:
         parser = OfficialNewsParser()
@@ -66,6 +99,11 @@ def fetch_news():
         parser.close()
     if not parser.articles:
         raise ValueError("Official news page returned no recognizable articles")
+    with ThreadPoolExecutor(max_workers=8) as executor:
+        images = executor.map(fetch_article_image, (article["url"] for article in parser.articles))
+        for article, image_url in zip(parser.articles, images):
+            if image_url:
+                article["imageUrl"] = image_url
     return {
         "fetchedAt": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "articles": parser.articles,

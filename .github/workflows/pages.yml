@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
   schedule:
-    - cron: '7,37 * * * *'
+    - cron: '7,27,47 * * * *'
   workflow_dispatch:
 
 concurrency:
@@ -19,9 +19,36 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
-      publish: ${{ steps.news.outputs.publish }}
+      publish: ${{ steps.news.outputs.publish == 'true' || steps.events.outputs.publish == 'true' }}
     steps:
       - uses: actions/checkout@v6
+      - name: Refresh Korean tournament schedule
+        id: events
+        env:
+          PUBLISHED_EVENTS: https://eitu-jerry.github.io/HOLOCA/data/events.json
+        run: |
+          mkdir -p _site/data
+          previous="$RUNNER_TEMP/published-events.json"
+          candidate="$RUNNER_TEMP/current-events.json"
+          previous_status=$(curl --silent --show-error --max-time 15 --retry 1 \
+              --write-out '%{http_code}' "$PUBLISHED_EVENTS?run=$GITHUB_RUN_ID" -o "$previous") || previous_status=000
+          if [[ "$previous_status" == 200 ]] &&
+              jq -e '(.events | type == "array") and (.fetchedAt | type == "string")' "$previous" > /dev/null; then
+            cp "$previous" _site/data/events.json
+          fi
+          if python3 -m venv "$RUNNER_TEMP/events-venv" &&
+              "$RUNNER_TEMP/events-venv/bin/pip" install 'playwright==1.60.0' &&
+              "$RUNNER_TEMP/events-venv/bin/playwright" install chromium &&
+              timeout 120s "$RUNNER_TEMP/events-venv/bin/python" scripts/export_events.py "$candidate"; then
+            cp "$candidate" _site/data/events.json
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::BushiNavi refresh failed. Keeping the previous schedule when available."
+            if [[ ! -f _site/data/events.json && "$previous_status" != 404 ]]; then
+              echo "::error::Could not preserve the published tournament schedule."
+              exit 1
+            fi
+          fi
       - name: Generate and compare official news
         id: news
         env:
@@ -49,12 +76,12 @@ jobs:
           fi
           echo "publish=true" >> "$GITHUB_OUTPUT"
       - name: Assemble static site
-        if: steps.news.outputs.publish == 'true'
+        if: steps.news.outputs.publish == 'true' || steps.events.outputs.publish == 'true'
         run: |
           cp -- *.html *.mjs styles.css _site/
           cp -- data/*.json data/*.mjs _site/data/
       - uses: actions/upload-pages-artifact@v4
-        if: steps.news.outputs.publish == 'true'
+        if: steps.news.outputs.publish == 'true' || steps.events.outputs.publish == 'true'
         with:
           path: _site
 
