@@ -35,10 +35,14 @@ jobs:
               --output "$RUNNER_TEMP/published-news.json" --write-out '%{http_code}' \
               "$PUBLISHED_NEWS?run=$GITHUB_RUN_ID")
             case "$status" in
-              200) if cmp -s _site/data/news.json "$RUNNER_TEMP/published-news.json"; then
-                     echo "publish=false" >> "$GITHUB_OUTPUT"
-                     exit 0
-                   fi ;;
+              200)
+                current_articles=$(jq -ceS '.articles' _site/data/news.json)
+                published_articles=$(jq -cS '.articles? // null' "$RUNNER_TEMP/published-news.json")
+                if [[ "$current_articles" == "$published_articles" ]]; then
+                  echo "publish=false" >> "$GITHUB_OUTPUT"
+                  exit 0
+                fi
+                ;;
               404) ;;
               *) echo "Unable to check published news (HTTP $status)" >&2; exit 1 ;;
             esac

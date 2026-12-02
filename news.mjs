@@ -1,6 +1,17 @@
 const list = document.querySelector("#news-list");
 const status = document.querySelector("#news-status");
 const retry = document.querySelector("#news-retry");
+const updated = document.querySelector("#news-updated");
+const updatedTime = document.querySelector("#news-updated-time");
+const dateFormatter = new Intl.DateTimeFormat("ko-KR", {
+  timeZone: "Asia/Seoul",
+  year: "numeric",
+  month: "long",
+  day: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
 
 async function loadNews() {
   status.hidden = false;
@@ -12,7 +23,8 @@ async function loadNews() {
     const response = await fetch("./data/news.json", { cache: "no-store" });
     if (!response.ok) throw new Error(`News request failed (${response.status})`);
 
-    const articles = await response.json();
+    const news = await response.json();
+    const articles = Array.isArray(news) ? news : news.articles;
     if (articles.length === 0) {
       list.replaceChildren();
       status.textContent = "표시할 공지가 없습니다.";
@@ -36,6 +48,12 @@ async function loadNews() {
       return item;
     });
     list.replaceChildren(...items);
+    const fetchedAt = Date.parse(news.fetchedAt);
+    if (Number.isFinite(fetchedAt)) {
+      updatedTime.dateTime = news.fetchedAt;
+      updatedTime.textContent = dateFormatter.format(fetchedAt);
+    }
+    updated.hidden = !Number.isFinite(fetchedAt);
     if (document.activeElement === status) list.querySelector("a").focus();
     status.hidden = true;
     status.textContent = "";

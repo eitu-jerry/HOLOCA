@@ -3,6 +3,7 @@
 import argparse
 import json
 import re
+from datetime import datetime, timezone
 from functools import partial
 from html.parser import HTMLParser
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -65,27 +66,32 @@ def fetch_news():
         parser.close()
     if not parser.articles:
         raise ValueError("Official news page returned no recognizable articles")
-    return (json.dumps(parser.articles, ensure_ascii=False) + "\n").encode("utf-8")
+    return {
+        "fetchedAt": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "articles": parser.articles,
+    }
 
 
 def export_news(path):
-    body = fetch_news()
-    path.write_bytes(body)
+    path.write_text(json.dumps(fetch_news(), ensure_ascii=False) + "\n", encoding="utf-8")
 
 
 class Handler(SimpleHTTPRequestHandler):
     def do_GET(self):
-        if urlsplit(self.path).path not in ("/api/news", "/data/news.json"):
+        path = urlsplit(self.path).path
+        if path not in ("/api/news", "/data/news.json"):
             super().do_GET()
             return
 
         try:
-            body = fetch_news()
+            news = fetch_news()
         except (OSError, ValueError) as error:
             self.log_error("Official news request failed: %s", error)
             self.send_error(502, "Could not load official news")
             return
 
+        payload = news["articles"] if path == "/api/news" else news
+        body = (json.dumps(payload, ensure_ascii=False) + "\n").encode("utf-8")
         self.send_response(200)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Cache-Control", "no-store")
