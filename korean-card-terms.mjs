@@ -18,6 +18,7 @@ export function normalizeKoreanCardTerms(text, japanese = '') {
     .replace(/대미지/g, '데미지')
     .replace(/홀로\s+파워/g, '홀로파워')
     .replace(/손패/g, '패')
+    .replace(/키라키라[ \t]*비비/g, '키키라라 비비')
     .replace(/스바[ \t]*친구/g, '스바토모')
     .replace(/([가-힣])파소콘/g, '$1 컴퓨터')
     .replace(/파소콘/g, '컴퓨터')

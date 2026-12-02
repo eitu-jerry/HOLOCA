@@ -1,5 +1,5 @@
 import { readBrowsePage, saveBrowseState } from './browse-state.mjs';
-import { deckTitle, element, formatDeckDate, groups, oshiNames } from './deck-view.mjs?v=names';
+import { deckTitle, element, formatDeckDate, groups, oshiNames } from './deck-view.mjs?v=vivian-name';
 import { bindTranslationToggle } from './translation-view.mjs';
 
 const byId = (id) => document.getElementById(id);

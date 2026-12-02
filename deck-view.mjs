@@ -1,4 +1,4 @@
-import { aliasesByJapaneseNameFragment } from './search-aliases.mjs';
+import { aliasesByJapaneseNameFragment } from './search-aliases.mjs?v=vivian-name';
 
 export const groups = [
   ['oshi_cards', '오시 홀로멤', 1],

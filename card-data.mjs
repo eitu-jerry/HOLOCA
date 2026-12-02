@@ -1,4 +1,4 @@
-import { normalizeKoreanCardTerms } from './korean-card-terms.mjs?v=subatomo';
+import { normalizeKoreanCardTerms } from './korean-card-terms.mjs?v=vivian-name';
 import { buildTagCatalog } from './card-tags.mjs';
 
 const source = 'https://raw.githubusercontent.com/lichingchester/hololive-ocg-wiki/main/data/cards.json';

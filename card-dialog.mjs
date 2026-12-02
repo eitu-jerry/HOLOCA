@@ -1,8 +1,8 @@
-import { translatedField } from './card-data.mjs?v=subatomo';
+import { translatedField } from './card-data.mjs?v=vivian-name';
 import { tagHighlightPattern } from './card-tags.mjs';
 import { translationEnabled } from './translation-view.mjs';
 import { effectHighlightParts } from './effect-highlights.mjs';
-import { artBonusColors, artBonusPattern } from './korean-card-terms.mjs?v=subatomo';
+import { artBonusColors, artBonusPattern } from './korean-card-terms.mjs?v=vivian-name';
 import { oshiPowerCosts } from './data/oshi-power-costs.mjs';
 
 const official = 'https://hololive-official-cardgame.com';

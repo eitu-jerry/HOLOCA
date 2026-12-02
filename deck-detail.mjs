@@ -1,6 +1,6 @@
-import { deckTitle, element, formatDeckDate, groups } from './deck-view.mjs?v=names';
-import { loadCardData, loadLocalTranslations, translatedField } from './card-data.mjs?v=subatomo';
-import { showCard, translationText } from './card-dialog.mjs?v=subatomo';
+import { deckTitle, element, formatDeckDate, groups } from './deck-view.mjs?v=vivian-name';
+import { loadCardData, loadLocalTranslations, translatedField } from './card-data.mjs?v=vivian-name';
+import { showCard, translationText } from './card-dialog.mjs?v=vivian-name';
 import { bindTranslationToggle } from './translation-view.mjs';
 
 const status = document.getElementById('deck-status');
