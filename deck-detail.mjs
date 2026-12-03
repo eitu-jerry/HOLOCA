@@ -1,7 +1,7 @@
 import { bindCardModal } from './card-modal.mjs';
 import { deckEventName, deckListParams, deckSummary, deckTitle, element, groups } from './deck-view.mjs?v=type-review';
-import { loadCardData, loadLocalTranslations, translatedField } from './card-data.mjs?v=ririka-kaela-names';
-import { clearCardDetailPresentation, showCard, translationText } from './card-dialog.mjs?v=card-tilt';
+import { loadCardData, loadLocalTranslations, translatedField } from './card-data.mjs?v=effect-colors';
+import { clearCardDetailPresentation, showCard, translationText } from './card-dialog.mjs?v=effect-color-priority';
 import { bindTranslationToggle } from './translation-view.mjs';
 
 const status = document.getElementById('deck-status');

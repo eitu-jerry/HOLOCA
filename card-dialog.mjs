@@ -1,8 +1,8 @@
-import { translatedField } from './card-data.mjs?v=ririka-kaela-names';
+import { translatedField } from './card-data.mjs?v=effect-colors';
 import { tagHighlightPattern } from './card-tags.mjs';
 import { translationEnabled } from './translation-view.mjs';
 import { effectHighlightParts } from './effect-highlights.mjs';
-import { artBonusColors, artBonusPattern } from './korean-card-terms.mjs?v=vivian-name';
+import { artBonusColors, artBonusPattern, effectColorParts } from './korean-card-terms.mjs?v=effect-color-phrases';
 import { oshiPowerCosts } from './data/oshi-power-costs.mjs';
 
 const official = 'https://hololive-official-cardgame.com';
@@ -207,6 +207,7 @@ export function translationText(tag, entry, tagPattern, original = false) {
   if (tagPattern) {
     for (const part of effectHighlightParts(text)) {
       const target = part.kind ? element('span', '', `effect-action effect-action-${part.kind}`) : node;
+      let hasColorHighlight = false;
       for (const [index, segment] of part.text.split(tagPattern).entries()) {
         if (index % 2) {
           target.append(element('mark', segment, 'effect-tag'));
@@ -215,10 +216,24 @@ export function translationText(tag, entry, tagPattern, original = false) {
         for (const [bonusIndex, value] of segment.split(artBonusPattern).entries()) {
           if (bonusIndex % 2) {
             target.append(artBonusBadge(value, original));
-          } else target.append(value);
+            continue;
+          }
+          for (const colorPart of effectColorParts(value, original)) {
+            if (!colorPart.color) {
+              target.append(colorPart.text);
+              continue;
+            }
+            const label = element('span', colorPart.text, 'effect-color');
+            label.dataset.color = colorPart.color;
+            target.append(label);
+            hasColorHighlight = true;
+          }
         }
       }
-      if (target !== node) node.append(target);
+      if (target !== node) {
+        if (hasColorHighlight) node.append(...target.childNodes);
+        else node.append(target);
+      }
     }
   } else {
     node.textContent = text;
@@ -453,25 +468,31 @@ function showDetailArtwork(dialog, card, name, originalOnly) {
   const shrink = originalOnly ? '画像を縮小' : '카드 이미지 축소';
   const toggle = element('button', '', 'detail-art-toggle');
   toggle.type = 'button';
+  toggle.dataset.rarity = card.rarityCode?.trim().toUpperCase() ?? '';
   toggle.setAttribute('aria-label', enlarge);
   toggle.setAttribute('aria-expanded', 'false');
+  const object = element('span', '', 'detail-art-object');
   const hint = element('span', originalOnly ? '拡大' : '확대', 'detail-art-hint');
   hint.setAttribute('aria-hidden', 'true');
-  toggle.append(frame, hint);
+  object.append(frame, hint);
+  toggle.append(object);
 
   function resetTilt() {
-    frame.style.removeProperty('--card-tilt-x');
-    frame.style.removeProperty('--card-tilt-y');
+    toggle.removeAttribute('data-tilting');
+    toggle.style.removeProperty('--card-pointer-x');
+    toggle.style.removeProperty('--card-pointer-y');
   }
 
+  const canTilt = matchMedia('(any-hover: hover) and (any-pointer: fine) and (prefers-reduced-motion: no-preference)');
   toggle.addEventListener('pointermove', (event) => {
-    if (event.pointerType !== 'mouse') return;
+    if (!canTilt.matches || (event.pointerType !== 'mouse' && event.pointerType !== 'pen')) return;
     const { left, top, width, height } = toggle.getBoundingClientRect();
     if (!width || !height) return;
-    const x = Math.max(0, Math.min(1, (event.clientX - left) / width));
-    const y = Math.max(0, Math.min(1, (event.clientY - top) / height));
-    frame.style.setProperty('--card-tilt-x', `${6 - 12 * y}deg`);
-    frame.style.setProperty('--card-tilt-y', `${12 * x - 6}deg`);
+    const x = Math.max(-1, Math.min(1, (event.clientX - left) * 2 / width - 1));
+    const y = Math.max(-1, Math.min(1, (event.clientY - top) * 2 / height - 1));
+    toggle.style.setProperty('--card-pointer-x', x);
+    toggle.style.setProperty('--card-pointer-y', y);
+    toggle.setAttribute('data-tilting', '');
   });
   toggle.addEventListener('pointerleave', resetTilt);
   toggle.addEventListener('pointercancel', resetTilt);

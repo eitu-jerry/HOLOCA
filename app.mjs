@@ -4,9 +4,9 @@ import {
   aliasesByCardNumber, aliasesByJapaneseCardName, aliasesByJapaneseNameFragment,
 } from './search-aliases.mjs?v=ririka-kaela-names';
 import { cardTagRelations } from './card-tags.mjs';
-import { loadCardData } from './card-data.mjs?v=ririka-kaela-names';
-import { artwork, cardSections, showCard, translationText, types } from './card-dialog.mjs?v=card-tilt';
-import { normalizeKoreanCardTerms } from './korean-card-terms.mjs?v=ririka-kaela-names';
+import { loadCardData } from './card-data.mjs?v=effect-colors';
+import { artwork, cardSections, showCard, translationText, types } from './card-dialog.mjs?v=effect-color-priority';
+import { normalizeKoreanCardTerms } from './korean-card-terms.mjs?v=effect-colors';
 import { bindTranslationToggle, translationEnabled } from './translation-view.mjs';
 
 const pageSize = 24;

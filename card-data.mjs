@@ -1,4 +1,4 @@
-import { normalizeKoreanCardTerms } from './korean-card-terms.mjs?v=ririka-kaela-names';
+import { normalizeKoreanCardTerms } from './korean-card-terms.mjs?v=effect-colors';
 import { buildTagCatalog } from './card-tags.mjs';
 
 const source = 'https://raw.githubusercontent.com/lichingchester/hololive-ocg-wiki/main/data/cards.json';
