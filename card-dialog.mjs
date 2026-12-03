@@ -458,7 +458,25 @@ function showDetailArtwork(dialog, card, name, originalOnly) {
   const hint = element('span', originalOnly ? '拡大' : '확대', 'detail-art-hint');
   hint.setAttribute('aria-hidden', 'true');
   toggle.append(frame, hint);
+
+  function resetTilt() {
+    frame.style.removeProperty('--card-tilt-x');
+    frame.style.removeProperty('--card-tilt-y');
+  }
+
+  toggle.addEventListener('pointermove', (event) => {
+    if (event.pointerType !== 'mouse') return;
+    const { left, top, width, height } = toggle.getBoundingClientRect();
+    if (!width || !height) return;
+    const x = Math.max(0, Math.min(1, (event.clientX - left) / width));
+    const y = Math.max(0, Math.min(1, (event.clientY - top) / height));
+    frame.style.setProperty('--card-tilt-x', `${6 - 12 * y}deg`);
+    frame.style.setProperty('--card-tilt-y', `${12 * x - 6}deg`);
+  });
+  toggle.addEventListener('pointerleave', resetTilt);
+  toggle.addEventListener('pointercancel', resetTilt);
   toggle.addEventListener('click', () => {
+    resetTilt();
     const expanded = dialog.querySelector('#detail-content').classList.toggle('artwork-expanded');
     toggle.setAttribute('aria-expanded', String(expanded));
     toggle.setAttribute('aria-label', expanded ? shrink : enlarge);

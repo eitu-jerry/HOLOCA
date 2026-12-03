@@ -640,6 +640,16 @@ select { color: #14243c; }
   background: transparent;
 }
 .detail-art-toggle .art { width: 100%; }
+.detail-art-toggle .art:has(img) {
+  pointer-events: none;
+  box-shadow: 0 3px 6px rgb(20 36 60 / .16), 0 8px 16px -5px rgb(20 36 60 / .24);
+}
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .detail-art-toggle .art:has(img) {
+    transform: perspective(48rem) rotateX(var(--card-tilt-x, 0deg)) rotateY(var(--card-tilt-y, 0deg));
+    transition: transform 200ms cubic-bezier(.23, 1, .32, 1);
+  }
+}
 .detail-art-hint {
   position: absolute;
   inset: auto .25rem .25rem auto;

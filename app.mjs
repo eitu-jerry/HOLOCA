@@ -5,7 +5,7 @@ import {
 } from './search-aliases.mjs?v=ririka-kaela-names';
 import { cardTagRelations } from './card-tags.mjs';
 import { loadCardData } from './card-data.mjs?v=ririka-kaela-names';
-import { artwork, cardSections, showCard, translationText, types } from './card-dialog.mjs?v=detail-continuous-art';
+import { artwork, cardSections, showCard, translationText, types } from './card-dialog.mjs?v=card-tilt';
 import { normalizeKoreanCardTerms } from './korean-card-terms.mjs?v=ririka-kaela-names';
 import { bindTranslationToggle, translationEnabled } from './translation-view.mjs';
 
