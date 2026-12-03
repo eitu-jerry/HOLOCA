@@ -83,7 +83,9 @@ def collect(page):
         if page_end == total:
             break
         end = page_end
-        page.get_by_text("Next >", exact=True).first.click()
+        # The loading overlay can still cover Next after new results have rendered.
+        # Trigger the pager directly after validating the current results page.
+        page.get_by_text("Next >", exact=True).first.dispatch_event("click")
 
     if not events:
         raise ValueError("BushiNavi returned no recognizable Korean hololive tournaments")
