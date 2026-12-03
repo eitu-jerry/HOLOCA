@@ -5,7 +5,7 @@
   <meta name="theme-color" content="#f4f7fc">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>최신 소식 · 홀로카 카드 라이브러리</title>
-  <link rel="stylesheet" href="./styles.css">
+  <link rel="stylesheet" href="./styles.css?v=site-ux">
   <script type="module" src="./news.mjs"></script>
 </head>
 <body>
@@ -16,7 +16,8 @@
       <nav class="site-nav" aria-label="라이브러리 메뉴">
         <a href="./">카드 라이브러리</a>
         <a href="./decks.html">대회 덱</a>
-        <a href="./news.html" aria-current="page">최신 소식</a>
+        <a href="./news.html" aria-current="page">소식·일정</a>
+        <a href="./rules.html">게임 규칙</a>
       </nav>
     </div>
   </header>
@@ -31,20 +32,24 @@
         <a href="./events.html">한국 대회 일정</a>
       </nav>
       <p id="news-status" class="status" role="status" tabindex="-1">공식 공지를 불러오는 중…</p>
-      <button id="news-retry" class="secondary" type="button" hidden>다시 시도</button>
+      <div class="news-actions">
+        <button id="news-retry" class="secondary" type="button" hidden>다시 시도</button>
+        <a class="secondary" href="https://hololive-official-cardgame.com/news/">일본어판 전체 공지</a>
+      </div>
       <ol id="news-list" class="news-list" aria-label="최근 일본어판 공지" lang="ja"></ol>
       <nav class="news-sources" aria-label="홀로카 공식 링크">
-        <a class="secondary" href="https://hololive-official-cardgame.com/news/">일본어판 전체 공지</a>
         <a class="secondary" href="https://x.com/hololive_OCG">홀로카 공식 X</a>
         <a class="secondary" href="https://hololive-official-cardgame.com/products/">상품 정보</a>
         <a class="secondary" href="https://hololive-official-cardgame.com/events/">대회·이벤트</a>
         <a class="secondary" href="https://hololive-official-cardgame.com/rules/">룰·Q&amp;A</a>
       </nav>
     </main>
-    <footer>
-      <div>HOLOCA는 비공식 팬 사이트입니다.</div>
-      <div>hololive OFFICIAL CARD GAME © COVER</div>
-    </footer>
   </div>
+  <footer class="site-footer">
+    <div class="shell library-attribution">
+      <div>HOLOCA는 비공식 팬 사이트입니다. 운영자는 이 사이트에 대해 권리를 주장하지 않습니다.</div>
+      <div>hololive OFFICIAL CARD GAME © COVER</div>
+    </div>
+  </footer>
 </body>
 </html>

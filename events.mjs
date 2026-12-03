@@ -1,5 +1,6 @@
 import { formatUpdateTime } from "./update-time.mjs";
 
+const agenda = document.querySelector("#events-agenda");
 const scroll = document.querySelector("#events-scroll");
 const timeHeadings = document.querySelector("#events-time-headings");
 const dateRows = document.querySelector("#events-date-rows");
@@ -41,13 +42,14 @@ function groupPeriods(events) {
   return [...groups.keys()].sort().map(key => groups.get(key));
 }
 
-function eventLink(event) {
+function eventLink(event, showTime = false) {
   const link = document.createElement("a");
   const shop = document.createElement("strong");
   const details = document.createElement("span");
   const badge = document.createElement("span");
 
   link.href = event.url;
+  link.className = "event-link";
   if (event.canceled) link.classList.add("event-canceled");
   shop.textContent = event.shop;
   details.className = "news-meta event-details";
@@ -56,19 +58,47 @@ function eventLink(event) {
   badge.textContent = labels[event.kind];
   const capacity = event.capacity == null ? "" : `정원 ${event.capacity}명`;
   details.append(badge, [capacity, event.canceled && "취소"].filter(Boolean).join(" · "));
+  if (showTime) {
+    const time = document.createElement("time");
+    time.dateTime = event.startsAt;
+    time.textContent = event.startsAt.slice(11, 16);
+    link.append(time);
+  }
   link.append(shop, details);
   return link;
 }
 
 function render(events) {
   const bySlot = new Map();
-  const dates = [...new Set(events.map(event => event.startsAt.slice(0, 10)))].sort();
+  const byDate = new Map();
   for (const event of events) {
     if (kind.value && event.kind !== kind.value) continue;
     const slot = event.startsAt.slice(0, 16);
     if (!bySlot.has(slot)) bySlot.set(slot, []);
     bySlot.get(slot).push(event);
+    const date = slot.slice(0, 10);
+    if (!byDate.has(date)) byDate.set(date, []);
+    byDate.get(date).push(event);
   }
+  const dates = [...byDate.keys()].sort();
+  agenda.replaceChildren(...dates.map(date => {
+    const section = document.createElement("section");
+    const heading = document.createElement("h2");
+    const day = document.createElement("time");
+    day.dateTime = date;
+    day.textContent = dayFormatter.format(new Date(date));
+    heading.append(day);
+    const list = document.createElement("ul");
+    list.setAttribute("role", "list");
+    for (const event of [...byDate.get(date)].sort((a, b) => a.startsAt.localeCompare(b.startsAt))) {
+      const item = document.createElement("li");
+      item.append(eventLink(event, true));
+      list.append(item);
+    }
+    section.append(heading, list);
+    return section;
+  }));
+
   const times = [...new Set([...bySlot.keys()].map(slot => slot.slice(11, 16)))].sort();
 
   const corner = timeHeadings.firstElementChild;
@@ -104,6 +134,7 @@ function render(events) {
   status.textContent = bySlot.size ? "" : "표시할 예정 대회가 없습니다.";
   status.hidden = bySlot.size > 0;
   scroll.hidden = bySlot.size === 0;
+  agenda.hidden = bySlot.size === 0;
 }
 
 try {

@@ -1,11 +1,16 @@
-import { deckTitle, element, formatDeckDate, groups } from './deck-view.mjs?v=vivian-name';
+import { bindCardModal } from './card-modal.mjs';
+import { deckEventName, deckListParams, deckSummary, deckTitle, element, groups } from './deck-view.mjs?v=type-review';
 import { loadCardData, loadLocalTranslations, translatedField } from './card-data.mjs?v=ririka-kaela-names';
-import { showCard, translationText } from './card-dialog.mjs?v=ririka-kaela-names';
+import { clearCardDetailPresentation, showCard, translationText } from './card-dialog.mjs?v=detail-continuous-art';
 import { bindTranslationToggle } from './translation-view.mjs';
 
 const status = document.getElementById('deck-status');
-const code = (new URLSearchParams(location.search).get('code') ?? '').trim().toUpperCase();
+const params = new URLSearchParams(location.search);
+const code = (params.get('code') ?? '').trim().toUpperCase();
+const listParams = deckListParams(params);
+if (listParams.size) document.getElementById('deck-back').href = `./decks.html?${listParams}`;
 const dialog = document.getElementById('detail');
+const openModal = bindCardModal(dialog);
 let cardData;
 let cardRequest = 0;
 let openCard;
@@ -22,12 +27,14 @@ function getCardData() {
 
 async function openDeckCard(button, number, name, imageUrl) {
   const request = ++cardRequest;
+  clearCardDetailPresentation(dialog);
   const content = dialog.querySelector('#detail-content');
   const message = element('p', '카드 정보를 불러오는 중…', 'status');
   message.setAttribute('role', 'status');
   dialog.querySelector('#detail-title').textContent = name;
   content.replaceChildren(message);
   button.focus({ preventScroll: true });
+  content.scrollTop = 0;
   dialog.showModal();
   openCard = { number };
   try {
@@ -60,7 +67,7 @@ function cardTile(number, count, nameEntry, imageUrl) {
   button.dataset.cardNumber = number;
   button.setAttribute('aria-label', `${name} · ${number} · ${count}장`);
   button.setAttribute('aria-haspopup', 'dialog');
-  button.addEventListener('click', () => openDeckCard(button, number, name, imageUrl));
+  button.addEventListener('click', () => openModal(() => openDeckCard(button, number, name, imageUrl)));
   const artwork = element('span', '', 'deck-art');
   const fallback = element('span', '이미지 없음');
   if (imageUrl) {
@@ -85,8 +92,13 @@ function render({ deck, names, originalNames, translations, images }) {
   const title = deckTitle(deck);
   document.title = `${title} · 덱 구성`;
   document.getElementById('deck-title').textContent = title;
-  status.textContent = [deck.title !== title && deck.title, formatDeckDate(deck.event_date), deck.event, deck.placement]
-    .filter(Boolean).join(' · ');
+  status.textContent = '';
+  const meta = document.getElementById('deck-meta');
+  meta.replaceChildren(deckSummary(deck));
+  const event = element('p', '', 'deck-event');
+  if (deck.event) event.append(deckEventName(deck.event));
+  if (deck.title && deck.title !== title) event.append(deck.event ? ' · ' : '', deck.title);
+  if (event.textContent) meta.append(event);
   const original = document.getElementById('deck-original');
   original.href = `https://decklog-en.bushiroad.com/ja/view/${encodeURIComponent(deck.code)}`;
   original.textContent = `Deck Log 원본 · ${deck.code}`;

@@ -47,7 +47,7 @@ export function artwork(card, lazy, original = false) {
   return frame;
 }
 
-function effectSection(parent, heading, entries, tagPattern, presentation, original = false) {
+function effectSection(heading, entries, tagPattern, presentation, original = false) {
   const skill = presentation?.skill ? presentation : undefined;
   const art = skill ? undefined : presentation;
   const lines = entries.slice(skill ? 1 : art ? 2 : 0).filter(Boolean);
@@ -61,7 +61,6 @@ function effectSection(parent, heading, entries, tagPattern, presentation, origi
     if (skill) {
       title.classList.add('oshi-heading');
       title.replaceChildren(element('span', heading, `ability-label ability-label--${tone}`));
-      if (skill.usage) title.append(element('span', skill.usage, 'oshi-usage'));
     } else if (tone) title.classList.add('ability-label', `ability-label--${tone}`);
     section.append(title);
     if (skill && entries[0]) {
@@ -69,10 +68,15 @@ function effectSection(parent, heading, entries, tagPattern, presentation, origi
       name.classList.add('oshi-name');
       section.append(name);
     }
-    if (skill?.cost != null) {
-      const cost = element('p', '', 'oshi-cost');
-      cost.append(original ? 'ホロパワー ' : '홀로파워 ', element('strong', `${skill.cost}${original ? '枚' : '장'}`));
-      section.append(cost);
+    if (skill?.usage || skill?.cost != null) {
+      const stats = element('div', '', 'oshi-stats');
+      if (skill.usage) stats.append(element('span', skill.usage, 'oshi-usage'));
+      if (skill.cost != null) {
+        const cost = element('p', '', 'oshi-cost');
+        cost.append(original ? 'ホロパワー ' : '홀로파워 ', element('strong', `${skill.cost}${original ? '枚' : '장'}`));
+        stats.append(cost);
+      }
+      section.append(stats);
     }
   }
   for (const line of lines) {
@@ -96,7 +100,7 @@ function effectSection(parent, heading, entries, tagPattern, presentation, origi
     append(rule[2], rule[1]);
     append(text.slice(rule.index + rule[0].length));
   }
-  parent.append(section);
+  return section;
 }
 
 const anyCheer = 'any';
@@ -128,6 +132,7 @@ function artHeader(heading, name, { costs, damage, bonuses }, tagPattern, origin
   header.append(title);
 
   const stats = element('div', '', 'art-stats');
+  let costDetails;
   if (costs?.length) {
     const icons = element('span', '', 'art-cost');
     const labels = costs.map(color => original
@@ -143,6 +148,9 @@ function artHeader(heading, name, { costs, damage, bonuses }, tagPattern, origin
       icons.append(icon);
     }
     stats.append(icons);
+    costDetails = element('details', '', 'art-cost-details');
+    costDetails.append(element('summary', original ? 'エールの色' : '엘 색상'),
+      element('p', labels.join(original ? '、' : ', ')));
   }
   if (damage != null) {
     const attack = element('span', '', 'art-damage');
@@ -150,6 +158,7 @@ function artHeader(heading, name, { costs, damage, bonuses }, tagPattern, origin
     stats.append(attack);
   }
   for (const value of bonuses) stats.append(artBonusBadge(value, original));
+  if (costDetails) stats.append(costDetails);
   if (stats.childElementCount) header.append(stats);
   return header;
 }
@@ -371,17 +380,91 @@ function appendQa(parent, sections, tagPattern, original = false) {
   if (!sections.length) return;
   const details = element('details', '', 'card-qa');
   details.append(element('summary', 'Q&A'));
-  for (const [heading, lines] of sections) effectSection(details, heading, lines, tagPattern, undefined, original);
+  for (const [heading, lines] of sections) {
+    const section = effectSection(heading, lines, tagPattern, undefined, original);
+    if (section) details.append(section);
+  }
   parent.append(details);
 }
 
-function dismissOriginalPreview(event) {
-  const preview = event.currentTarget.querySelector('.original-translation[data-preview]');
-  if (!preview) return;
-  event.preventDefault();
-  if (preview.contains(document.activeElement)) preview.querySelector('summary').focus();
-  preview.open = false;
-  delete preview.dataset.preview;
+function originalSectionKey(heading) {
+  if (heading === '能力テキスト') return '효과';
+  return abilityTones.get(heading) ?? originalHeadings[heading] ?? heading;
+}
+
+function appendEffects(parent, card, translations, sections, questions, tagPattern, originalOnly, hasLocal) {
+  const japaneseEffects = hasLocal
+    ? cardSections(card, translations, { original: true, includeQa: false }) : [];
+  const matches = new Map();
+  for (const [heading, lines, art] of japaneseEffects) {
+    const section = effectSection(heading, lines, tagPattern, art, true);
+    if (!section) continue;
+    section.lang = 'ja';
+    const key = originalSectionKey(heading);
+    const candidates = matches.get(key) ?? [];
+    candidates.push(section);
+    matches.set(key, candidates);
+  }
+  const effects = sections.flatMap(([heading, lines, art]) => {
+    const section = effectSection(heading, lines, tagPattern, art, originalOnly);
+    return section ? [[originalSectionKey(heading), section]] : [];
+  });
+  const counts = new Map();
+  for (const [key] of effects) counts.set(key, (counts.get(key) ?? 0) + 1);
+  const paired = new Set([...counts].filter(([key, count]) => matches.get(key)?.length === count).map(([key]) => key));
+  for (const [key, effect] of effects) {
+    if (paired.has(key)) {
+      const original = element('details', '', 'original-translation');
+      original.append(element('summary', '일본어 원문'), matches.get(key).shift());
+      effect.append(original);
+    }
+    parent.append(effect);
+  }
+  appendQa(parent, questions, tagPattern, originalOnly);
+  if (!hasLocal) return;
+  const remainder = element('details', '', 'original-translation');
+  for (const candidates of matches.values()) remainder.append(...candidates);
+  appendQa(remainder, qaSections(card, translations, true), tagPattern, true);
+  if (remainder.childElementCount) {
+    remainder.prepend(element('summary', '일본어 원문 · 기타'));
+    parent.append(remainder);
+  }
+}
+
+export function clearCardDetailPresentation(dialog) {
+  dialog.querySelector('.detail-window-art')?.remove();
+  dialog.querySelector('#detail-content').classList.remove('detail-ready', 'artwork-expanded');
+}
+
+function showDetailArtwork(dialog, card, name, originalOnly) {
+  const frame = artwork({ ...card, name }, false, originalOnly);
+  if (!card.image) return frame;
+
+  const windowArt = element('span', '', 'detail-window-art');
+  windowArt.setAttribute('aria-hidden', 'true');
+  const image = element('img');
+  image.alt = '';
+  image.src = card.image;
+  image.addEventListener('error', () => windowArt.remove(), { once: true });
+  windowArt.append(image);
+  dialog.prepend(windowArt);
+
+  const enlarge = originalOnly ? '画像を拡大' : '카드 이미지 확대';
+  const shrink = originalOnly ? '画像を縮小' : '카드 이미지 축소';
+  const toggle = element('button', '', 'detail-art-toggle');
+  toggle.type = 'button';
+  toggle.setAttribute('aria-label', enlarge);
+  toggle.setAttribute('aria-expanded', 'false');
+  const hint = element('span', originalOnly ? '拡大' : '확대', 'detail-art-hint');
+  hint.setAttribute('aria-hidden', 'true');
+  toggle.append(frame, hint);
+  toggle.addEventListener('click', () => {
+    const expanded = dialog.querySelector('#detail-content').classList.toggle('artwork-expanded');
+    toggle.setAttribute('aria-expanded', String(expanded));
+    toggle.setAttribute('aria-label', expanded ? shrink : enlarge);
+    hint.textContent = expanded ? (originalOnly ? '縮小' : '축소') : (originalOnly ? '拡大' : '확대');
+  });
+  return toggle;
 }
 
 export function showCard(dialog, card, translations, tagCatalog) {
@@ -389,71 +472,37 @@ export function showCard(dialog, card, translations, tagCatalog) {
   const title = dialog.querySelector('#detail-title');
   title.replaceChildren(translationText('span', card.nameEntry));
   const effects = element('div', '', 'effects');
+  const meta = element('div', '', 'detail-meta');
   const metadata = element('p', '', 'card-meta');
   const number = element('span', card.cardNumber);
   number.translate = false;
   const classification = [(originalOnly ? japaneseTypes : types)[card.cardTypeCode], card.rarityCode].filter(Boolean).join(' · ');
   metadata.append(number);
   if (classification) metadata.append(' · ', classification);
-  effects.append(metadata);
+  meta.append(metadata);
   const sections = cardSections(card, translations, { original: originalOnly, includeQa: false });
   const questions = qaSections(card, translations, originalOnly);
   const tagPattern = tagHighlightPattern(tagCatalog);
-  if (!originalOnly && (card.nameEntry.local || [...sections, ...questions].some(([, lines]) => lines.some((line) => line?.local)))) {
-    effects.append(element('p', 'HOLOCA 자체 번역 · 기계 번역을 포함합니다.', 'source-note'));
-    const original = element('details', '', 'original-translation');
-    const summary = element('summary', '일본어 원문 보기');
-    const originalContent = element('div', '', 'original-content');
-    summary.addEventListener('pointerenter', (event) => {
-      if (event.pointerType !== 'mouse' || original.open) return;
-      const anchor = summary.getBoundingClientRect();
-      const column = original.getBoundingClientRect();
-      const height = document.documentElement.clientHeight;
-      const above = anchor.top - 8;
-      const below = height - anchor.bottom - 8;
-      const openAbove = below < Math.min(352, height * .42) && above > below;
-      originalContent.style.setProperty('--preview-left', `${column.left}px`);
-      originalContent.style.setProperty('--preview-width', `${column.width}px`);
-      originalContent.style.setProperty('--preview-top', `${openAbove ? anchor.top : anchor.bottom}px`);
-      originalContent.style.setProperty('--preview-space', `${openAbove ? above : below}px`);
-      original.toggleAttribute('data-preview-above', openAbove);
-      original.dataset.preview = '';
-      original.open = true;
-    });
-    const leavePreview = ({ relatedTarget }) => {
-      if (!Object.hasOwn(original.dataset, 'preview')) return;
-      if (summary.contains(relatedTarget) || originalContent.contains(relatedTarget)) return;
-      delete original.dataset.preview;
-      if (document.activeElement === summary || !original.contains(document.activeElement)) original.open = false;
-    };
-    summary.addEventListener('pointerleave', leavePreview);
-    originalContent.addEventListener('pointerleave', leavePreview);
-    summary.addEventListener('click', (event) => {
-      if (!Object.hasOwn(original.dataset, 'preview')) return;
-      event.preventDefault();
-      delete original.dataset.preview;
-    });
-    dialog.addEventListener('cancel', dismissOriginalPreview);
-    originalContent.append(element('p', '미리보기', 'original-preview-label'),
-      element('p', card.translations.ja.name, 'original-card-name'));
-    for (const [heading, lines, art] of cardSections(card, translations, { original: true, includeQa: false })) effectSection(originalContent, heading, lines, tagPattern, art, true);
-    appendQa(originalContent, qaSections(card, translations, true), tagPattern, true);
-    original.append(summary, originalContent);
-    effects.append(original);
+  const hasLocal = !originalOnly && (card.nameEntry.local ||
+    [...sections, ...questions].some(([, lines]) => lines.some((line) => line?.local)));
+  if (hasLocal) {
+    meta.append(element('p', 'HOLOCA 자체 번역 · 기계 번역 포함', 'source-note'));
   } else if (!originalOnly && !card.translations.ko?.name) {
-    effects.append(element('p', card.translations.ja?.name ? '일본어 원문' : '영어 원문', 'source-note'));
+    meta.append(element('p', card.translations.ja?.name ? '일본어 원문' : '영어 원문', 'source-note'));
   }
-  for (const [heading, lines, art] of sections) effectSection(effects, heading, lines, tagPattern, art, originalOnly);
-  appendQa(effects, questions, tagPattern, originalOnly);
+  appendEffects(effects, card, translations, sections, questions, tagPattern, originalOnly, hasLocal);
   const link = element('a', originalOnly ? '公式カード情報' : '일본어 공식 카드 정보');
   link.href = `${official}/cardlist/?id=${encodeURIComponent(card.id)}`;
   link.target = '_blank';
   link.rel = 'noopener noreferrer';
   effects.append(link);
-  const image = artwork({ ...card, name: title.textContent }, false, originalOnly);
-  dialog.querySelector('#detail-content').replaceChildren(image, effects);
+  clearCardDetailPresentation(dialog);
+  const image = showDetailArtwork(dialog, card, title.textContent, originalOnly);
+  const content = dialog.querySelector('#detail-content');
+  content.classList.add('detail-ready');
+  content.replaceChildren(image, meta, effects);
   if (!dialog.open) {
-    dialog.scrollTop = 0;
+    content.scrollTop = 0;
     dialog.showModal();
   }
 }

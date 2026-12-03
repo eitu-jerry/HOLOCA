@@ -1,10 +1,11 @@
+import { bindCardModal } from './card-modal.mjs';
 import { saveBrowseState } from './browse-state.mjs';
 import {
   aliasesByCardNumber, aliasesByJapaneseCardName, aliasesByJapaneseNameFragment,
 } from './search-aliases.mjs?v=ririka-kaela-names';
 import { cardTagRelations } from './card-tags.mjs';
 import { loadCardData } from './card-data.mjs?v=ririka-kaela-names';
-import { artwork, cardSections, showCard, translationText, types } from './card-dialog.mjs?v=ririka-kaela-names';
+import { artwork, cardSections, showCard, translationText, types } from './card-dialog.mjs?v=detail-continuous-art';
 import { normalizeKoreanCardTerms } from './korean-card-terms.mjs?v=ririka-kaela-names';
 import { bindTranslationToggle, translationEnabled } from './translation-view.mjs';
 
@@ -19,22 +20,9 @@ const product = byId('product');
 const bloomLevel = byId('bloom-level');
 const refresh = byId('refresh');
 const status = byId('status');
+const activeFilters = byId('active-filters');
 const dialog = byId('detail');
-let pressedBackdrop = false;
-
-function isBackdropClick(event) {
-  const { left, top, right, bottom } = dialog.getBoundingClientRect();
-  return event.target === dialog && (event.clientX < left || event.clientX >= right
-    || event.clientY < top || event.clientY >= bottom);
-}
-
-dialog.addEventListener('pointerdown', (event) => {
-  pressedBackdrop = event.button === 0 && isBackdropClick(event);
-});
-dialog.addEventListener('click', (event) => {
-  if (pressedBackdrop && isBackdropClick(event)) dialog.close();
-  pressedBackdrop = false;
-});
+const openModal = bindCardModal(dialog);
 const cardList = byId('cards');
 const loadMore = byId('load-more');
 let cards = [];
@@ -45,11 +33,11 @@ let tagCatalog = new Map();
 let productCatalog = new Map();
 const params = new URLSearchParams(location.search);
 const filters = [search, type, productType, product, bloomLevel, tagSearch, tagScope];
+const renderedTextQueries = new Map();
 search.value = params.get('q') ?? '';
 tagSearch.value = params.get('tag') ?? '';
 const scope = params.get('scope');
 if (scope === 'owned' || scope === 'referenced') tagScope.value = scope;
-if (tagSearch.value || tagScope.value !== 'any') tagSearch.closest('details').open = true;
 let refreshing = false;
 let loadError = false;
 let openCard;
@@ -114,10 +102,11 @@ function cardTile(card) {
     row.append(...tags.map((key) => element('span', `#${tagLabel(tagCatalog.get(key))}`)));
     button.append(row);
   }
-  button.addEventListener('click', () => {
+  button.addEventListener('click', () => openModal(() => {
+    button.focus({ preventScroll: true });
     openCard = card;
     showCard(dialog, card, localTranslations, tagCatalog);
-  });
+  }));
   item.append(button);
   return item;
 }
@@ -187,6 +176,49 @@ function appendCards() {
   updateLoadMore();
 }
 
+const filterDefaults = { scope: 'any' };
+const filterLabels = ['검색', '카드 종류', '상품 종류', '수록 상품', '블룸 레벨', '태그', '태그 관계'];
+
+function updateFilters(control) {
+  if (control === productType || !control) renderProductOptions(product.value);
+  visibleCount = 0;
+  render();
+}
+
+function renderActiveFilters() {
+  const previousFocus = document.activeElement;
+  const focusIndex = [...activeFilters.children].indexOf(previousFocus);
+  const buttons = filters.flatMap((control, index) => {
+    const value = control.value.trim();
+    const defaultValue = filterDefaults[control.name] ?? '';
+    if (value === defaultValue) return [];
+    const label = control.selectedOptions?.[0]?.textContent ?? value;
+    const text = `${filterLabels[index]}: ${label}`;
+    const button = element('button', `${text} ×`, 'filter-chip');
+    button.type = 'button';
+    button.setAttribute('aria-label', `${text} 해제`);
+    button.addEventListener('click', () => {
+      control.value = defaultValue;
+      updateFilters(control);
+    });
+    return [button];
+  });
+  if (buttons.length) {
+    const reset = element('button', '모두 초기화', 'filter-reset');
+    reset.type = 'button';
+    reset.addEventListener('click', () => {
+      for (const control of filters) control.value = filterDefaults[control.name] ?? '';
+      updateFilters();
+    });
+    buttons.push(reset);
+  }
+  activeFilters.replaceChildren(...buttons);
+  activeFilters.hidden = !buttons.length;
+  if (focusIndex >= 0) {
+    (buttons[Math.min(focusIndex, buttons.length - 1)] ?? status).focus({ preventScroll: true });
+  }
+}
+
 function render() {
   if (!cards.length) {
     matches = [];
@@ -197,6 +229,8 @@ function render() {
     return;
   }
   const query = normalize(search.value);
+  renderedTextQueries.set(search, search.value.trim());
+  renderedTextQueries.set(tagSearch, tagSearch.value.trim());
   const selection = type.value;
   bloomLevel.parentElement.hidden = selection !== 'character';
   if (bloomLevel.parentElement.hidden) bloomLevel.value = '';
@@ -213,7 +247,8 @@ function render() {
     (!query || (mainTags && hasMatchingTag(card, mainTags)) ||
       (!query.startsWith('#') && card.searchValues.some((value) => value.includes(query)))));
   visibleCount = Math.min(matches.length, Math.max(pageSize, visibleCount));
-  saveBrowseState(filters, 1, { scope: 'any' });
+  saveBrowseState(filters, 1, filterDefaults);
+  renderActiveFilters();
   const summary = matches.length ? `카드 ${matches.length.toLocaleString('ko')}개` : '검색 결과가 없어요. 검색어나 필터를 바꿔 보세요.';
   const update = refreshing ? ' · 데이터 확인 중…' : loadError ? ' · 갱신 실패, 기존 데이터 표시 중' : '';
   status.textContent = summary + update;
@@ -277,10 +312,41 @@ async function load() {
 }
 
 for (const control of filters) {
-  control.addEventListener('input', () => {
-    if (control === productType) renderProductOptions(product.value);
-    visibleCount = 0;
-    render();
+  if (control === search || control === tagSearch) {
+    const commitQuery = () => {
+      if (control.value.trim() !== renderedTextQueries.get(control)) updateFilters(control);
+    };
+    control.addEventListener('compositionend', commitQuery);
+    control.addEventListener('input', (event) => {
+      if (!event.isComposing) commitQuery();
+    });
+  } else {
+    control.addEventListener('input', () => updateFilters(control));
+  }
+}
+
+const filterPanel = byId('library-filters');
+const filterJump = byId('library-jump');
+if (typeof IntersectionObserver === 'function') {
+  let filtersAboveViewport = false;
+  let cardsInViewport = false;
+
+  const jumpObserver = new IntersectionObserver((entries) => {
+    for (const entry of entries) {
+      if (entry.target === filterPanel) {
+        filtersAboveViewport = !entry.isIntersecting && entry.boundingClientRect.bottom <= 0;
+      } else {
+        cardsInViewport = entry.isIntersecting;
+      }
+    }
+    filterJump.hidden = !filtersAboveViewport || !cardsInViewport;
+  });
+  jumpObserver.observe(filterPanel);
+  jumpObserver.observe(cardList);
+
+  filterJump.addEventListener('click', () => {
+    filterPanel.scrollIntoView({ block: 'start' });
+    filterPanel.focus({ preventScroll: true });
   });
 }
 loadMore.addEventListener('click', appendCards);

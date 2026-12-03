@@ -5,8 +5,8 @@
   <meta name="theme-color" content="#f4f7fc">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>대회 덱 · 홀로카 카드 라이브러리</title>
-  <link rel="stylesheet" href="./styles.css">
-  <script type="module" src="./decks.mjs?v=vivian-name"></script>
+  <link rel="stylesheet" href="./styles.css?v=rank-ranges">
+  <script type="module" src="./decks.mjs?v=rank-ranges"></script>
 </head>
 <body>
   <a class="skip-link" href="#main-content">본문으로 건너뛰기</a>
@@ -17,7 +17,8 @@
       <nav class="site-nav" aria-label="라이브러리 메뉴">
         <a href="./">카드 라이브러리</a>
         <a href="./decks.html" aria-current="page">대회 덱</a>
-        <a href="./news.html">최신 소식</a>
+        <a href="./news.html">소식·일정</a>
+        <a href="./rules.html">게임 규칙</a>
       </nav>
     </div>
   </header>
@@ -27,9 +28,21 @@
         <h1>대회 덱</h1>
         <p id="deck-snapshot"></p>
       </section>
-      <div class="controls deck-filters filter-panel">
+      <div class="deck-filters filter-panel">
         <label>대회 덱 검색<input id="deck-search" name="q" type="search" autocomplete="off" spellcheck="false" placeholder="멤버, 대회, 덱 코드 또는 카드 번호…" disabled></label>
-        <label>순위<select id="deck-rank" name="rank" disabled><option value="">모든 순위</option></select></label>
+        <div class="deck-rank-options" role="group" aria-label="빠른 순위 선택">
+          <button class="secondary" type="button" data-rank="" aria-pressed="true" disabled>전체</button>
+          <button class="secondary" type="button" data-rank="1" aria-pressed="false" disabled>우승</button>
+          <button class="secondary" type="button" data-rank="top4" aria-pressed="false" disabled>상위 4위 <span>(1–4위)</span></button>
+          <button class="secondary" type="button" data-rank="5-8" aria-pressed="false" disabled>5–8위</button>
+        </div>
+        <details id="deck-rank-details" class="deck-rank-details">
+          <summary>순위 상세</summary>
+          <label>개별 순위 또는 추가 범위
+            <select id="deck-rank-detail" disabled><option value="">선택 안 함</option></select>
+          </label>
+        </details>
+        <input id="deck-rank" name="rank" type="hidden">
       </div>
       <p id="deck-status" class="status" tabindex="-1" role="status">대회 덱을 불러오는 중…</p>
       <ul id="deck-list" class="deck-list" role="list"></ul>
@@ -39,13 +52,15 @@
         <button id="deck-next" class="secondary" type="button">다음</button>
       </nav>
     </main>
-    <footer>
+  </div>
+  <footer class="site-footer">
+    <div class="shell library-attribution">
       <div>HOLOCA는 비공식 팬 사이트입니다. 운영자는 이 사이트에 대해 권리를 주장하지 않습니다.</div>
       <div>hololive OFFICIAL CARD GAME © COVER</div>
       <div>Deck Log ©bushiroad All Rights Reserved. <a href="https://bushiroad.com/media/12728#page=2">부시로드 권리 표기 안내</a></div>
       <div>대회 덱 수집 출처 <a href="https://holocardgame-meta.github.io/#tournament">HOLOCARD META</a> · <a href="https://trecaportal.com/deck/?deck_list=environment">홀로카 포털 우승 덱 일람</a></div>
       <div><a href="https://hololive-official-cardgame.com/cardlist/">공식 카드 목록</a> · <a href="https://hololivepro.com/en/terms/">COVER 2차 창작 가이드라인</a></div>
-    </footer>
-  </div>
+    </div>
+  </footer>
 </body>
 </html>

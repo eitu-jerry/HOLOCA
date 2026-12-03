@@ -1,10 +1,18 @@
 import { readBrowsePage, saveBrowseState } from './browse-state.mjs';
-import { deckTitle, element, formatDeckDate, groups, oshiNames } from './deck-view.mjs?v=vivian-name';
+import { deckEventName, deckListParams, deckSummary, deckTitle, element, formatDeckDate, groups, oshiNames } from './deck-view.mjs?v=type-review';
 import { bindTranslationToggle } from './translation-view.mjs';
 
 const byId = (id) => document.getElementById(id);
 const search = byId('deck-search');
 const rank = byId('deck-rank');
+const rankDetail = byId('deck-rank-detail');
+const rankDetails = byId('deck-rank-details');
+const rankButtons = [...document.querySelectorAll('[data-rank]')];
+const rankRanges = new Map([
+  ['top4', [1, 4]],
+  ['5-8', [5, 8]],
+  ['9-16', [9, 16]],
+]);
 const status = byId('deck-status');
 const pageSize = 24;
 let decks = [];
@@ -21,26 +29,41 @@ function deckEntry(deck) {
   const item = element('li', '', 'deck-entry');
   const description = element('div');
   const title = deckTitle(deck);
-  description.append(element('strong', title),
-    element('small', [formatDeckDate(deck.event_date), deck.event, deck.placement].filter(Boolean).join(' · ')));
+  description.append(element('strong', title), deckSummary(deck));
+  if (deck.event) {
+    const event = element('small');
+    event.append(deckEventName(deck.event));
+    description.append(event);
+  }
   if (deck.title && deck.title !== title) description.append(element('small', deck.title));
   const link = element('a', '', 'deck-row');
-  link.href = `./deck.html?code=${encodeURIComponent(deck.code)}`;
-  link.setAttribute('aria-label', `${title} 덱 구성 (${deck.code})`);
-  link.append(description, element('span', '덱 구성', 'secondary deck-link'));
+  const detailParams = deckListParams(new URLSearchParams(location.search));
+  detailParams.set('code', deck.code);
+  link.href = `./deck.html?${detailParams}`;
+  link.title = `덱 코드 ${deck.code}`;
+  const arrow = element('span', '›', 'deck-chevron');
+  arrow.setAttribute('aria-hidden', 'true');
+  link.append(description, arrow);
   item.append(link);
   return item;
 }
 
 function render() {
   const query = normalize(search.value);
-  const selectedRank = Number(rank.value);
-  const matches = decks.filter((deck) => (!selectedRank || deck.rank === selectedRank) &&
+  const selectedRank = rank.value;
+  const [minRank, maxRank] = rankRanges.get(selectedRank) ?? [Number(selectedRank), Number(selectedRank)];
+  const matches = decks.filter((deck) => (!selectedRank || (deck.rank >= minRank && deck.rank <= maxRank)) &&
     (!query || deck.searchValues.some((value) => value.includes(query))));
   const pageCount = Math.max(1, Math.ceil(matches.length / pageSize));
   page = Math.min(Math.max(page, 1), pageCount);
   saveBrowseState(filters, page);
-  status.textContent = matches.length ? `대회 덱 ${matches.length.toLocaleString('ko')}개` : '검색 결과가 없어요. 검색어나 필터를 바꿔 보세요.';
+  const selectedButton = rankButtons.find((button) => button.dataset.rank === selectedRank);
+  for (const button of rankButtons) button.setAttribute('aria-pressed', String(button === selectedButton));
+  rankDetail.value = [...rankDetail.options].some((option) => option.value === selectedRank) ? selectedRank : '';
+  const label = selectedRank && (selectedButton?.textContent.trim() || rankDetail.selectedOptions[0]?.textContent);
+  rankDetails.querySelector('summary').textContent = !selectedButton && label ? `순위 상세 · ${label}` : '순위 상세';
+  const result = matches.length ? `대회 덱 ${matches.length.toLocaleString('ko')}개` : '검색 결과가 없어요. 검색어나 필터를 바꿔 보세요.';
+  status.textContent = label ? `${label} · ${result}` : result;
   byId('deck-list').replaceChildren(...matches.slice((page - 1) * pageSize, page * pageSize).map(deckEntry));
   byId('deck-pages').hidden = pageCount < 2;
   byId('deck-page').textContent = `${page} / ${pageCount}`;
@@ -60,10 +83,13 @@ async function load() {
     }));
     byId('deck-snapshot').textContent = `${formatDeckDate(data.snapshotDate)} 수집본 · 개인전·트리오·예선 순위 기록`;
     const ranks = [...new Set(decks.map((deck) => deck.rank))].sort((a, b) => a - b);
-    rank.append(...ranks.map((number) => new Option(`${number}위`, String(number))));
+    if (ranks.some((number) => number >= 9 && number <= 16)) rankDetail.append(new Option('9–16위', '9-16'));
+    rankDetail.append(...ranks.map((number) => new Option(`${number}위`, String(number))));
     const selectedRank = params.get('rank');
-    if (ranks.some((value) => String(value) === selectedRank)) rank.value = selectedRank;
-    rank.disabled = false;
+    if (rankRanges.has(selectedRank) || ranks.some((value) => String(value) === selectedRank)) rank.value = selectedRank;
+    rankDetails.open = !rankButtons.some((button) => button.dataset.rank === rank.value);
+    rankDetail.disabled = false;
+    for (const button of rankButtons) button.disabled = false;
     search.disabled = false;
     render();
   } catch (error) {
@@ -72,9 +98,17 @@ async function load() {
   }
 }
 
-for (const control of filters) {
-  control.addEventListener('input', () => { page = 1; render(); });
+function updateRank(value) {
+  rank.value = value;
+  page = 1;
+  render();
 }
+
+for (const button of rankButtons) {
+  button.addEventListener('click', () => updateRank(button.dataset.rank));
+}
+rankDetail.addEventListener('change', () => updateRank(rankDetail.value));
+search.addEventListener('input', () => { page = 1; render(); });
 for (const [id, delta] of [['deck-prev', -1], ['deck-next', 1]]) {
   byId(id).addEventListener('click', () => {
     page += delta;

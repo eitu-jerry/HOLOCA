@@ -6,8 +6,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>덱 구성 · 홀로카 카드 라이브러리</title>
   <link rel="preconnect" href="https://hololive-official-cardgame.com">
-  <link rel="stylesheet" href="./styles.css?v=preview-fit">
-  <script type="module" src="./deck-detail.mjs?v=ririka-kaela-names"></script>
+  <link rel="stylesheet" href="./styles.css?v=type-review">
+  <script type="module" src="./deck-detail.mjs?v=type-review"></script>
 </head>
 <body>
   <a class="skip-link" href="#main-content">본문으로 건너뛰기</a>
@@ -18,29 +18,33 @@
       <nav class="site-nav" aria-label="라이브러리 메뉴">
         <a href="./">카드 라이브러리</a>
         <a href="./decks.html" aria-current="location">대회 덱</a>
-        <a href="./news.html">최신 소식</a>
+        <a href="./news.html">소식·일정</a>
+        <a href="./rules.html">게임 규칙</a>
       </nav>
     </div>
   </header>
   <div class="shell">
     <main id="main-content" tabindex="-1">
       <section class="intro deck-intro">
-        <a href="./decks.html">← 대회 덱 목록</a>
+        <a id="deck-back" href="./decks.html">← 대회 덱 목록</a>
         <h1 id="deck-title">덱 구성</h1>
         <p id="deck-status" role="status">덱을 불러오는 중…</p>
+        <div id="deck-meta"></div>
         <a id="deck-original" target="_blank" rel="noopener noreferrer" hidden></a>
       </section>
       <div id="deck-content" class="deck-content"></div>
     </main>
-    <footer>
+  </div>
+  <footer class="site-footer">
+    <div class="shell library-attribution">
       <div>HOLOCA는 비공식 팬 사이트입니다. 운영자는 이 사이트에 대해 권리를 주장하지 않습니다.</div>
       <div>hololive OFFICIAL CARD GAME 및 카드 이미지·원문 © COVER</div>
       <div>Deck Log ©bushiroad All Rights Reserved. <a href="https://bushiroad.com/media/12728#page=2">부시로드 권리 표기 안내</a></div>
       <div>대회 덱 수집 출처 <a href="https://holocardgame-meta.github.io/#tournament">HOLOCARD META</a> · 한국어 카드 효과는 비공식 번역입니다. <a href="https://github.com/lichingchester/hololive-ocg-wiki">번역 데이터</a></div>
       <div><a href="https://hololive-official-cardgame.com/cardlist/">공식 카드 목록</a> · <a href="https://hololivepro.com/en/terms/">COVER 2차 창작 가이드라인</a></div>
-    </footer>
-  </div>
-  <dialog id="detail" closedby="any" aria-labelledby="detail-title">
+    </div>
+  </footer>
+  <dialog id="detail" closedby="closerequest" aria-labelledby="detail-title">
     <div class="dialog-top"><h2 id="detail-title"></h2><form method="dialog"><button class="secondary">닫기</button></form></div>
     <div id="detail-content"></div>
   </dialog>
