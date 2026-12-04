@@ -1,4 +1,5 @@
 import { normalizeKoreanCardTerms } from './korean-card-terms.mjs?v=effect-colors';
+import { printingKey } from './card-printing.mjs';
 import { buildTagCatalog } from './card-tags.mjs';
 
 const source = 'https://raw.githubusercontent.com/lichingchester/hololive-ocg-wiki/main/data/cards.json';
@@ -24,7 +25,7 @@ function safeImageUrl(value) {
   return null;
 }
 
-export async function loadCardData() {
+export async function loadCardData({ includeOfficialPrintings = false } = {}) {
   const [wikiCards, officialCards, translations] = await Promise.all([
     readCards(source), readCards('./data/official-cards.json'),
     loadLocalTranslations(),
@@ -37,8 +38,13 @@ export async function loadCardData() {
   });
   if (!incoming.length) throw new Error('위키 카드 없음');
   const wikiNumbers = new Set(incoming.map((card) => card.cardNumber));
+  const wikiPrintings = new Set(includeOfficialPrintings
+    ? incoming.map(({ cardNumber, image }) => JSON.stringify([cardNumber, printingKey(image)]))
+    : []);
   for (const card of officialCards) {
-    if (wikiNumbers.has(card.cardNumber)) continue;
+    const key = printingKey(card.imageUrl);
+    if (wikiNumbers.has(card.cardNumber) &&
+        (!includeOfficialPrintings || !key || wikiPrintings.has(JSON.stringify([card.cardNumber, key])))) continue;
     const nameEntry = translatedField(translations, undefined, card.translations.ja.name);
     incoming.push({ ...card, nameEntry, name: nameEntry.text ?? nameEntry, image: safeImageUrl(card.imageUrl) });
   }

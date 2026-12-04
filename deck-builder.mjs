@@ -1,8 +1,9 @@
 import { artwork, clearCardDetailPresentation, showCard, translationText, types } from './card-dialog.mjs?v=effect-color-priority';
+import { printingKey } from './card-printing.mjs';
 import { bindCardModal } from './card-modal.mjs';
 import { element, groups } from './deck-view.mjs?v=type-review';
-import { loadCardData, loadSnapshot, prepareCards, readJson, searchKey } from './deck-builder-catalog.mjs?v=deck-panels';
-import { changeQuantity, createDeck, deckIssues, deckText, groupTotal } from './deck-builder-model.mjs?v=deck-panels';
+import { loadBuilderCardData, loadSnapshot, prepareCards, readJson, searchKey } from './deck-builder-catalog.mjs?v=card-printings';
+import { changeQuantity, createDeck, deckIssues, deckPrintings, deckText, groupTotal } from './deck-builder-model.mjs?v=card-printings';
 
 const byId = (id) => document.getElementById(id);
 const storagePrefix = 'holoca.builder.deck.v1.';
@@ -30,6 +31,7 @@ let cards = [];
 let matches = [];
 let visibleCount = 0;
 let cardsByNumber = new Map();
+let cardsByPrinting = new Map();
 let cardGroups = new Map();
 let unlimitedCopies = new Set();
 let cardDetails;
@@ -171,16 +173,22 @@ function selectPane(pane) {
   }
 }
 
-function setQuantity(group, number, delta) {
-  edit((next) => changeQuantity(next, group, number, delta));
+function printingCount(group, number, printing) {
+  return deckPrintings(deck, group, number).find(([key]) => key === printing)?.[1] ?? 0;
+}
+
+function setQuantity(group, number, delta, printing) {
+  edit((next) => changeQuantity(next, group, number, delta, printing));
   renderDeck();
   clearCopy();
   const count = deck[group][number] || 0;
   byId('builder-announcement').textContent = `${cardsByNumber.get(number)?.name ?? number} ${count}장`;
   for (const add of byId('builder-cards').querySelectorAll(`.builder-add[data-number="${CSS.escape(number)}"]`)) {
-    if (add.dataset.group === group) add.textContent = addLabel(count);
+    if (add.dataset.group === group && add.dataset.printing === (printing ?? '')) {
+      add.textContent = addLabel(printingCount(group, number, printing));
+    }
   }
-  return count;
+  return printingCount(group, number, printing);
 }
 
 function cardKind(card, group, unlimited = card?.unlimitedCopies) {
@@ -216,10 +224,11 @@ function cardKind(card, group, unlimited = card?.unlimitedCopies) {
   return kind;
 }
 
-function deckRow(group, number, count, issue) {
+function deckRow(group, number, printing, count, issue) {
   const item = element('li', '', 'builder-line');
-  const card = cardsByNumber.get(number);
-  const label = card?.name || number;
+  const representative = cardsByNumber.get(number);
+  const card = printing ? cardsByPrinting.get(number)?.get(printing) : representative;
+  const label = representative?.name || number;
   const details = element('div', '', 'builder-line-details');
   if (card) {
     const detail = button(label, 'builder-detail-link', () => openCard(card, detail));
@@ -228,8 +237,11 @@ function deckRow(group, number, count, issue) {
   } else {
     details.append(element('strong', label));
   }
-  if (label !== number) details.append(element('small', number));
-  details.append(cardKind(card, group, unlimitedCopies.has(number)));
+  if (label !== number) {
+    const rarity = card?.rarityCode ?? printing;
+    details.append(element('small', [number, rarity].filter(Boolean).join(' · ')));
+  }
+  details.append(cardKind(card ?? representative, group, unlimitedCopies.has(number)));
   if (issue) details.append(element('small', issue, 'builder-line-error'));
   const controls = element('div', '', 'builder-qty');
   const qty = element('span', String(count));
@@ -238,9 +250,10 @@ function deckRow(group, number, count, issue) {
     const neighbor = item.nextElementSibling || item.previousElementSibling;
     const neighborIndex = rows.indexOf(neighbor);
     const section = item.closest('section');
-    const nextCount = setQuantity(group, number, delta);
+    const nextCount = setQuantity(group, number, delta, printing);
     const replacement = byId(`deck-${group}`);
-    const nextRow = replacement.querySelector(`[data-number="${CSS.escape(number)}"]`);
+    const nextRow = [...replacement.querySelectorAll('[data-number]')].find((row) =>
+      row.dataset.number === number && row.dataset.printing === (printing ?? ''));
     const fallbackIndex = neighborIndex > rows.indexOf(item) ? neighborIndex - 1 : neighborIndex;
     const fallback = replacement.querySelectorAll('.builder-line')[fallbackIndex];
     if (nextCount) nextRow.querySelector(delta < 0 ? '.builder-minus' : '.builder-plus').focus();
@@ -249,6 +262,7 @@ function deckRow(group, number, count, issue) {
   controls.append(button('−', 'builder-minus', () => change(-1), `${label} ${number} 한 장 빼기`), qty,
     button('+', 'builder-plus', () => change(1), `${label} ${number} 한 장 더하기`));
   item.dataset.number = number;
+  item.dataset.printing = printing ?? '';
   if (card) {
     const preview = button('', 'builder-deck-art builder-art-button', () => openCard(card, preview), `${label} ${number} 상세`);
     preview.setAttribute('aria-haspopup', 'dialog');
@@ -284,8 +298,9 @@ function renderDeck() {
       total > target ? 'builder-line-error' : 'builder-missing'));
     if (total) {
       const rows = element('ul', '', 'builder-lines');
-      rows.append(...Object.entries(deck[key]).map(([number, count]) =>
-        deckRow(key, number, count, report.cards[key].get(number))));
+      rows.append(...Object.keys(deck[key]).flatMap((number) =>
+        deckPrintings(deck, key, number).map(([printing, count]) =>
+          deckRow(key, number, printing, count, report.cards[key].get(number)))));
       section.append(rows);
     }
     return section;
@@ -310,17 +325,20 @@ function addLabel(count) {
 function cardTile(card) {
   const item = element('li', '', 'builder-tile');
   const name = translationText('strong', card.nameEntry);
-  const meta = element('small', card.cardNumber);
+  const meta = element('small', [card.cardNumber, card.rarityCode].filter(Boolean).join(' · '));
   const detail = button('', 'builder-art-button', () => openCard(card, detail), `${card.name} ${card.cardNumber} 상세`);
   detail.setAttribute('aria-haspopup', 'dialog');
   detail.append(artwork(card, true));
   item.append(detail);
   const info = element('div', '', 'builder-tile-info');
   info.append(name, meta, cardKind(card, card.group));
-  const add = button(addLabel(deck[card.group][card.cardNumber]), 'builder-add',
-    () => setQuantity(card.group, card.cardNumber, 1), `${card.name} ${card.cardNumber} 추가`);
+  const printing = printingKey(card.image ?? card.imageUrl);
+  const add = button(addLabel(printingCount(card.group, card.cardNumber, printing)), 'builder-add',
+    () => setQuantity(card.group, card.cardNumber, 1, printing),
+    `${card.name} ${meta.textContent} 추가`);
   add.dataset.group = card.group;
   add.dataset.number = card.cardNumber;
+  add.dataset.printing = printing ?? '';
   item.append(info, add);
   return item;
 }
@@ -354,22 +372,30 @@ function useCatalog(snapshot, live) {
   cardDetails = live ?? snapshot;
   cards = prepareCards(snapshot?.incoming ?? [], live?.incoming);
   cardsByNumber = new Map();
+  cardsByPrinting = new Map();
   cardGroups = new Map();
   unlimitedCopies = new Set();
   for (const card of cards) {
     if (!cardsByNumber.has(card.cardNumber)) cardsByNumber.set(card.cardNumber, card);
+    const printing = printingKey(card.image ?? card.imageUrl);
+    if (printing) {
+      if (!cardsByPrinting.has(card.cardNumber)) cardsByPrinting.set(card.cardNumber, new Map());
+      const variants = cardsByPrinting.get(card.cardNumber);
+      if (!variants.has(printing)) variants.set(printing, card);
+    }
     cardGroups.set(card.cardNumber, card.group);
     if (card.unlimitedCopies) unlimitedCopies.add(card.cardNumber);
   }
   const focused = document.activeElement;
-  const number = focused.closest('.builder-tile')?.querySelector('.builder-add')?.dataset.number;
+  const previous = focused.closest('.builder-tile')?.querySelector('.builder-add')?.dataset;
   search.disabled = type.disabled = color.disabled = false;
   snapshotOnly = !live;
   catalogUnavailable = false;
   renderCatalog(Math.max(pageSize, visibleCount));
   renderDeck();
-  if (number) {
-    const replacement = byId('builder-cards').querySelector(`[data-number="${CSS.escape(number)}"]`);
+  if (previous?.number) {
+    const replacement = [...byId('builder-cards').querySelectorAll(`[data-number="${CSS.escape(previous.number)}"]`)]
+      .find((button) => button.dataset.printing === previous.printing);
     (focused.classList.contains('builder-art-button')
       ? replacement?.closest('.builder-tile').querySelector('.builder-art-button') || search
       : replacement || search).focus({ preventScroll: true });
@@ -377,7 +403,7 @@ function useCatalog(snapshot, live) {
 }
 
 async function loadCatalog() {
-  const liveResult = loadCardData().catch(() => null);
+  const liveResult = loadBuilderCardData().catch(() => null);
   const snapshot = await loadSnapshot(tournamentData).catch(() => null);
   if (snapshot) useCatalog(snapshot);
   const live = await liveResult;
@@ -399,7 +425,8 @@ async function initialize() {
     const data = await tournamentData.catch(() => null);
     const source = data?.decks.find((entry) => entry.code === code);
     if (source) {
-      openDeck(createDeck(crypto.randomUUID(), source));
+      const images = await readJson('./data/deck-card-images.json').catch(() => ({}));
+      openDeck(createDeck(crypto.randomUUID(), source, images));
       params.delete('from');
       const url = new URL(location.href);
       url.search = params.toString();

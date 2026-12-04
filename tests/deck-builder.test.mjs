@@ -74,3 +74,54 @@ test('detects the Extra from the card text and supports known cards in the local
   assert.equal(hasUnlimitedCopies(makeCard('supportItem', { abilityText: `「${text}」を持つDebutホロメン` })), false);
   assert.equal(hasUnlimitedCopies(makeCard(undefined, {}, 'hBP01-028')), true);
 });
+
+test('matches the tournament OUR printing across image hosts', async () => {
+  const { findPrinting } = await import('../card-printing.mjs');
+  const images = JSON.parse(readFileSync(new URL('../data/deck-card-images.json', import.meta.url)));
+  const cards = JSON.parse(readFileSync(new URL('../data/official-cards.json', import.meta.url)));
+  const number = 'hBP09-001';
+  const variants = cards.filter((card) => card.cardNumber === number);
+  assert.equal(findPrinting(variants, images[number]).rarityCode, 'OUR');
+});
+
+test('saves each printing while keeping legacy quantities and card-number limits', async () => {
+  const { deckPrintings } = await import('../deck-builder-model.mjs');
+  const draft = deck();
+  const number = 'hBP09-022';
+  const group = 'main_deck';
+  changeQuantity(draft, group, number, 1);
+  changeQuantity(draft, group, number, 2, 'regular.png');
+  changeQuantity(draft, group, number, 2, 'parallel.png');
+  const saved = JSON.parse(JSON.stringify(draft));
+  assert.deepEqual(deckPrintings(saved, group, number), [[null, 1], ['regular.png', 2], ['parallel.png', 2]]);
+  assert.match(deckIssues(saved, new Map()).cards[group].get(number), /4장/);
+  changeQuantity(saved, group, number, -1, 'missing.png');
+  assert.equal(saved[group][number], 5);
+  changeQuantity(saved, group, number, -2, 'parallel.png');
+  assert.deepEqual(deckPrintings(saved, group, number), [[null, 1], ['regular.png', 2]]);
+  assert.match(deckText(saved), /hBP09-022 ×3/);
+});
+
+test('copies the printing shown in the source tournament deck', async () => {
+  const { deckPrintings } = await import('../deck-builder-model.mjs');
+  const images = JSON.parse(readFileSync(new URL('../data/deck-card-images.json', import.meta.url)));
+  const source = data.decks.find(({ code }) => code === 'ZUA9A');
+  const draft = createDeck('copy', source, images);
+  assert.deepEqual(deckPrintings(draft, 'oshi_cards', 'hBP09-001'), [['hBP09-001_OUR.png', 1]]);
+  assert.deepEqual(draft.oshi_cards, source.oshi_cards);
+});
+
+test('includes missing official printings in the deck catalog', async (t) => {
+  const { loadBuilderCardData } = await import('../deck-builder-catalog.mjs');
+  const cards = JSON.parse(readFileSync(new URL('../data/official-cards.json', import.meta.url)));
+  const variants = cards.filter((card) => card.cardNumber === 'hBP09-001');
+  const base = variants.find((card) => card.rarityCode === 'OSR');
+  t.mock.method(globalThis, 'fetch', async (path) => ({
+    ok: true,
+    json: async () => path.startsWith('https:') ? [base]
+      : path.endsWith('official-cards.json') ? variants : {},
+  }));
+  const { incoming } = await loadBuilderCardData();
+  assert.equal(incoming.filter((card) => card.rarityCode === 'OSR').length, 1);
+  assert.equal(incoming.filter((card) => card.rarityCode === 'OUR').length, 1);
+});

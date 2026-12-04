@@ -1,6 +1,7 @@
+import { findPrinting } from './card-printing.mjs';
 import { bindCardModal } from './card-modal.mjs';
 import { deckEventName, deckListParams, deckSummary, deckTitle, element, groups } from './deck-view.mjs?v=type-review';
-import { loadCardData, loadLocalTranslations, translatedField } from './card-data.mjs?v=effect-colors';
+import { loadCardData, loadLocalTranslations, translatedField } from './card-data.mjs?v=card-printings';
 import { clearCardDetailPresentation, showCard, translationText } from './card-dialog.mjs?v=effect-color-priority';
 import { bindTranslationToggle } from './translation-view.mjs';
 
@@ -18,7 +19,7 @@ let loadedDeck;
 let modeChangedInDialog = false;
 
 function getCardData() {
-  cardData ??= loadCardData().catch((error) => {
+  cardData ??= loadCardData({ includeOfficialPrintings: true }).catch((error) => {
     cardData = undefined;
     throw error;
   });
@@ -41,7 +42,9 @@ async function openDeckCard(button, number, name, imageUrl) {
     const { incoming, translations, tagCatalog } = await getCardData();
     if (!dialog.open || request !== cardRequest) return;
     const variants = incoming.filter((card) => card.cardNumber === number);
-    const card = variants.find(({ image }) => image === imageUrl) ?? variants[0];
+    const match = imageUrl && (variants.find(({ image }) => image === imageUrl) ?? findPrinting(variants, imageUrl));
+    const first = variants[0];
+    const card = match || (first && imageUrl ? { ...first, image: imageUrl, rarityCode: undefined } : first);
     if (card) {
       openCard = { number, card, translations, tagCatalog };
       showCard(dialog, card, translations, tagCatalog);

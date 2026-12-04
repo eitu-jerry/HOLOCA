@@ -1,3 +1,4 @@
+import { printingKey } from './card-printing.mjs';
 import { deckTitle, groups } from './deck-view.mjs?v=type-review';
 
 export function cardGroup(type) {
@@ -6,18 +7,49 @@ export function cardGroup(type) {
   if (type === 'character' || type === 'buzzCharacter' || type?.startsWith('support')) return 'main_deck';
 }
 
-export function createDeck(id, source) {
+export function createDeck(id, source, images = {}) {
   const deck = { id, name: source ? `${deckTitle(source)} 연습 덱` : '새 덱' };
   if (source) deck.sourceCode = source.code;
-  for (const [key] of groups) deck[key] = { ...source?.[key] };
+  for (const [key] of groups) {
+    deck[key] = {};
+    for (const [number, count] of Object.entries(source?.[key] ?? {})) {
+      changeQuantity(deck, key, number, count, printingKey(images[number]));
+    }
+  }
   return deck;
 }
 
-export function changeQuantity(deck, key, number, delta) {
+export function deckPrintings(deck, key, number) {
+  let unassigned = deck[key][number] ?? 0;
+  const entries = [];
+  for (const [printing, count] of Object.entries(deck.printings?.[key]?.[number] ?? {})) {
+    if (!Number.isSafeInteger(count) || count <= 0 || count > unassigned) continue;
+    entries.push([printing, count]);
+    unassigned -= count;
+  }
+  if (unassigned > 0) entries.unshift([null, unassigned]);
+  return entries;
+}
+
+export function changeQuantity(deck, key, number, delta, printing = null) {
   const cards = deck[key];
-  const next = (Object.hasOwn(cards, number) ? cards[number] : 0) + delta;
+  const entries = new Map(deckPrintings(deck, key, number));
+  const count = entries.get(printing) ?? 0;
+  const change = Math.max(delta, -count);
+  if (!change) return;
+  const next = (cards[number] ?? 0) + change;
   if (next > 0) cards[number] = next;
   else delete cards[number];
+
+  if (printing !== null) entries.set(printing, count + change);
+  const saved = [...entries].filter(([variant, quantity]) => variant !== null && quantity > 0);
+  if (saved.length) {
+    deck.printings ??= {};
+    deck.printings[key] ??= {};
+    deck.printings[key][number] = Object.fromEntries(saved);
+  } else if (deck.printings?.[key]) {
+    delete deck.printings[key][number];
+  }
 }
 
 export function groupTotal(cards) {

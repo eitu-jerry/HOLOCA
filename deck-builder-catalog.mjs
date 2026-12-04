@@ -1,4 +1,4 @@
-import { loadCardData, loadLocalTranslations, translatedField } from './card-data.mjs?v=effect-colors';
+import { loadCardData, loadLocalTranslations, translatedField } from './card-data.mjs?v=card-printings';
 import { buildTagCatalog } from './card-tags.mjs';
 import { groups } from './deck-view.mjs?v=type-review';
 import { cardGroup } from './deck-builder-model.mjs';
@@ -68,7 +68,9 @@ export async function loadSnapshot(tournamentData) {
   };
 }
 
-export { loadCardData };
+export function loadBuilderCardData() {
+  return loadCardData({ includeOfficialPrintings: true });
+}
 
 export function hasUnlimitedCopies(card) {
   if (extraDebutNumbers.has(card.cardNumber)) return true;
