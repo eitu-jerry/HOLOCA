@@ -86,8 +86,11 @@ def collect(page):
                 polling=100,
             ).json_value()
         except PlaywrightTimeoutError as error:
+            visible_ranges = summary.all_text_contents()
+            card_count = page.locator(CARDS).count()
             raise ValueError(
-                f"BushiNavi did not load a new, complete results page after card {end}"
+                f"BushiNavi did not load a new, complete results page after card {end} "
+                f"(reported ranges: {visible_ranges!r}; rendered cards: {card_count})"
             ) from error
 
         start, page_end, total = (
