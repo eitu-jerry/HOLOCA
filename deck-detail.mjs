@@ -103,6 +103,9 @@ function render({ deck, names, originalNames, translations, images }) {
   original.href = `https://decklog-en.bushiroad.com/ja/view/${encodeURIComponent(deck.code)}`;
   original.textContent = `Deck Log 원본 · ${deck.code}`;
   original.hidden = false;
+  const builder = document.getElementById('deck-build');
+  builder.href = `./deck-builder.html?from=${encodeURIComponent(deck.code)}`;
+  builder.hidden = false;
   const content = document.getElementById('deck-content');
   content.replaceChildren();
 

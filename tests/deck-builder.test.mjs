@@ -1,0 +1,76 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+import { hasUnlimitedCopies } from '../deck-builder-catalog.mjs';
+import { cardGroup, changeQuantity, createDeck, deckIssues, deckText } from '../deck-builder-model.mjs';
+
+const data = JSON.parse(readFileSync(new URL('../data/tournament-decks.json', import.meta.url)));
+const deck = (source) => createDeck('test', source);
+
+test('routes oshi, cheer, Holomem and support cards to their groups', () => {
+  assert.equal(cardGroup('oshiCharacter'), 'oshi_cards');
+  assert.equal(cardGroup('supportCheer'), 'cheer_deck');
+  assert.equal(cardGroup('buzzCharacter'), 'main_deck');
+  assert.equal(cardGroup('supportTool'), 'main_deck');
+  assert.equal(cardGroup('unknown'), undefined);
+});
+
+test('allows incomplete drafts and reports card-number limits per group', () => {
+  const draft = deck();
+  for (let i = 0; i < 5; i++) changeQuantity(draft, 'main_deck', 'hBP09-022', 1);
+  changeQuantity(draft, 'cheer_deck', 'hY01-001', 20);
+  assert.equal(draft.main_deck['hBP09-022'], 5);
+  const checks = deckIssues(draft, new Map());
+  assert.deepEqual(checks.groups.main_deck, ['45장 부족']);
+  assert.deepEqual(checks.groups.cheer_deck, []);
+  assert.match(checks.cards.main_deck.get('hBP09-022'), /4장/);
+  changeQuantity(draft, 'main_deck', 'hBP09-022', -5);
+  assert.equal(Object.keys(draft.main_deck).length, 0);
+});
+
+test('copies actual tournament lists and keeps the source intact', () => {
+  const source = data.decks.find(({ code }) => code === 'Z5XFA');
+  const copy = deck(source);
+  assert.equal(copy.sourceCode, source.code);
+  const checks = deckIssues(copy, new Map([['hBP07-001', 'oshi_cards']]));
+  assert.equal(checks.complete, true);
+  changeQuantity(copy, 'main_deck', 'hBP07-008', -1);
+  assert.equal(source.main_deck['hBP07-008'], 3);
+  assert.equal(deckIssues(copy, new Map()).complete, false);
+  assert.match(deckText(copy), /hBP07-008 ×2/);
+});
+
+test('detects excess cards and known cards in the wrong section', () => {
+  const draft = deck();
+  changeQuantity(draft, 'oshi_cards', 'hY01-001', 2);
+  const checks = deckIssues(draft, new Map([['hY01-001', 'cheer_deck']]));
+  assert.deepEqual(checks.groups.oshi_cards, ['1장 초과']);
+  assert.match(checks.cards.oshi_cards.get('hY01-001'), /구역/);
+});
+
+test('Extra Debut allows more than four copies while counting toward the 50-card main deck', () => {
+  const draft = deck();
+  changeQuantity(draft, 'main_deck', 'hBP01-028', 50);
+  const extras = new Set(['hBP01-028']);
+  const groups = new Map([['hBP01-028', 'main_deck']]);
+  const checks = deckIssues(draft, groups, extras);
+  assert.deepEqual(checks.groups.main_deck, []);
+  assert.equal(checks.cards.main_deck.has('hBP01-028'), false);
+  changeQuantity(draft, 'main_deck', 'hBP01-028', 1);
+  changeQuantity(draft, 'main_deck', 'hBP09-022', 5);
+  const overflow = deckIssues(draft, groups, extras);
+  assert.deepEqual(overflow.groups.main_deck, ['6장 초과']);
+  assert.equal(overflow.cards.main_deck.has('hBP01-028'), false);
+  assert.match(overflow.cards.main_deck.get('hBP09-022'), /4장/);
+});
+
+test('detects the Extra from the card text and supports known cards in the local snapshot', () => {
+  const text = 'このホロメンはデッキに何枚でも入れられる';
+  const makeCard = (cardTypeCode, ja, cardNumber = 'test') => ({
+    cardNumber, cardTypeCode, translations: { ja },
+  });
+  assert.equal(hasUnlimitedCopies(makeCard('character', { extra: text })), true);
+  assert.equal(hasUnlimitedCopies(makeCard('character', { originalSections: [['エクストラ', text]] })), true);
+  assert.equal(hasUnlimitedCopies(makeCard('supportItem', { abilityText: `「${text}」を持つDebutホロメン` })), false);
+  assert.equal(hasUnlimitedCopies(makeCard(undefined, {}, 'hBP01-028')), true);
+});

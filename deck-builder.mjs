@@ -1,0 +1,475 @@
+import { artwork, clearCardDetailPresentation, showCard, translationText, types } from './card-dialog.mjs?v=effect-color-priority';
+import { bindCardModal } from './card-modal.mjs';
+import { element, groups } from './deck-view.mjs?v=type-review';
+import { loadCardData, loadSnapshot, prepareCards, readJson, searchKey } from './deck-builder-catalog.mjs?v=deck-panels';
+import { changeQuantity, createDeck, deckIssues, deckText, groupTotal } from './deck-builder-model.mjs?v=deck-panels';
+
+const byId = (id) => document.getElementById(id);
+const storagePrefix = 'holoca.builder.deck.v1.';
+const lastDeckKey = 'holoca.builder.last';
+const pageSize = 24;
+const bloomLabels = { debut: 'Debut', first: '1st', second: '2nd', spot: 'Spot' };
+const savedDecks = new Map();
+const unsavedDecks = new Set();
+const picker = byId('saved-decks');
+const nameInput = byId('builder-name');
+const search = byId('builder-search');
+const type = byId('builder-type');
+const color = byId('builder-color');
+const workspace = byId('builder-workspace');
+const deckTab = workspace.querySelector('.builder-switch [data-pane="deck"]');
+const desktop = matchMedia('(min-width: 46.001rem)');
+const layoutButtons = workspace.querySelectorAll('.builder-layout-actions button');
+const deckPanel = byId('builder-deck');
+const dialog = byId('detail');
+const openModal = bindCardModal(dialog);
+const more = byId('builder-more');
+const tournamentData = readJson('./data/tournament-decks.json');
+let deck;
+let cards = [];
+let matches = [];
+let visibleCount = 0;
+let cardsByNumber = new Map();
+let cardGroups = new Map();
+let unlimitedCopies = new Set();
+let cardDetails;
+let catalogUnavailable = false;
+let snapshotOnly = false;
+
+function deckLabel(draft) {
+  return draft.name.trim() || '새 덱';
+}
+
+function isSavedDeck(value, id) {
+  return value?.id === id && typeof value.name === 'string' && groups.every(([key]) =>
+    value[key] && typeof value[key] === 'object' && !Array.isArray(value[key]) &&
+    Object.values(value[key]).every((count) => Number.isSafeInteger(count) && count > 0));
+}
+
+function loadSavedDecks() {
+  try {
+    for (const key of Object.keys(localStorage)) {
+      if (!key.startsWith(storagePrefix)) continue;
+      const id = key.slice(storagePrefix.length);
+      try {
+        const stored = JSON.parse(localStorage.getItem(key));
+        if (isSavedDeck(stored, id)) savedDecks.set(id, stored);
+      } catch {
+        // A single unreadable entry does not block other drafts.
+      }
+    }
+    return localStorage.getItem(lastDeckKey);
+  } catch {
+    return null;
+  }
+}
+
+function persist(next, writeDeck = true) {
+  deck = next;
+  savedDecks.set(deck.id, deck);
+  const status = byId('save-status');
+  try {
+    if (writeDeck || unsavedDecks.has(deck.id)) {
+      localStorage.setItem(storagePrefix + deck.id, JSON.stringify(deck));
+      unsavedDecks.delete(deck.id);
+    }
+    localStorage.setItem(lastDeckKey, deck.id);
+    status.textContent = '이 브라우저에 자동 저장됨';
+  } catch {
+    if (writeDeck) unsavedDecks.add(deck.id);
+    status.textContent = '저장할 수 없어요. 탭을 닫기 전에 덱 목록을 복사하세요.';
+  }
+}
+
+function latestDeck(draft) {
+  if (unsavedDecks.has(draft.id)) return draft;
+  try {
+    const latest = JSON.parse(localStorage.getItem(storagePrefix + draft.id));
+    if (isSavedDeck(latest, draft.id)) return latest;
+  } catch {
+    // Editing remains available in memory when storage is unavailable.
+  }
+  return draft;
+}
+
+function edit(apply) {
+  const next = structuredClone(latestDeck(deck));
+  apply(next);
+  persist(next);
+}
+
+function openDeck(next) {
+  const alreadySaved = savedDecks.has(next.id);
+  persist(latestDeck(next), !alreadySaved);
+  nameInput.value = deck.name;
+  picker.replaceChildren(...Array.from(savedDecks.values(), (draft) => new Option(deckLabel(draft), draft.id)));
+  picker.value = deck.id;
+  picker.disabled = nameInput.disabled = false;
+  const source = byId('builder-source');
+  source.hidden = !deck.sourceCode;
+  if (deck.sourceCode) {
+    source.href = `https://decklog-en.bushiroad.com/ja/view/${encodeURIComponent(deck.sourceCode)}`;
+    source.textContent = `Deck Log 원본 · ${deck.sourceCode}`;
+  }
+  renderDeck();
+  clearCopy();
+}
+
+function button(text, classes, action, label) {
+  const control = element('button', text, classes);
+  control.type = 'button';
+  if (label) control.setAttribute('aria-label', label);
+  control.addEventListener('click', action);
+  return control;
+}
+
+function openCard(card, opener) {
+  openModal(() => {
+    opener.focus({ preventScroll: true });
+    if (card.id) {
+      showCard(dialog, card, cardDetails.translations, cardDetails.tagCatalog);
+      return;
+    }
+    clearCardDetailPresentation(dialog);
+    dialog.querySelector('#detail-title').textContent = card.name;
+    const content = dialog.querySelector('#detail-content');
+    const meta = element('div', '', 'detail-meta');
+    meta.append(element('p', card.cardNumber, 'card-meta'),
+      element('p', '저장된 카드 이미지입니다. 카드 효과는 카드 라이브러리에서 확인할 수 있어요.', 'status'));
+    const link = element('a', '카드 라이브러리에서 검색');
+    link.href = `./?q=${encodeURIComponent(card.cardNumber)}`;
+    meta.append(link);
+    content.replaceChildren(artwork(card, false), meta);
+    content.classList.add('detail-ready');
+    content.scrollTop = 0;
+    dialog.showModal();
+  });
+}
+
+function updateDeckLayout() {
+  deckPanel.classList.toggle('builder-deck-expanded', desktop.matches
+    ? workspace.dataset.layout === 'deck' : workspace.dataset.pane === 'deck');
+}
+
+function setLayout(layout) {
+  workspace.dataset.layout = layout;
+  for (const control of layoutButtons) {
+    const panel = control.dataset.panel;
+    const expanded = layout === 'both' || layout === panel;
+    const label = panel === 'catalog' ? '카드 찾기' : '덱 구성';
+    control.setAttribute('aria-expanded', String(expanded));
+    control.textContent = `${label} ${expanded ? '접기' : '펼치기'}`;
+  }
+  updateDeckLayout();
+}
+
+function selectPane(pane) {
+  workspace.dataset.pane = pane;
+  updateDeckLayout();
+  for (const toggle of workspace.querySelectorAll('.builder-switch button')) {
+    toggle.setAttribute('aria-pressed', String(toggle.dataset.pane === pane));
+  }
+}
+
+function setQuantity(group, number, delta) {
+  edit((next) => changeQuantity(next, group, number, delta));
+  renderDeck();
+  clearCopy();
+  const count = deck[group][number] || 0;
+  byId('builder-announcement').textContent = `${cardsByNumber.get(number)?.name ?? number} ${count}장`;
+  for (const add of byId('builder-cards').querySelectorAll(`.builder-add[data-number="${CSS.escape(number)}"]`)) {
+    if (add.dataset.group === group) add.textContent = addLabel(count);
+  }
+  return count;
+}
+
+function cardKind(card, group, unlimited = card?.unlimitedCopies) {
+  const level = bloomLabels[card?.bloomLevelCode];
+  const code = card?.cardTypeCode ?? { oshi_cards: 'oshiCharacter', cheer_deck: 'supportCheer' }[group];
+  const type = types[code] ?? '메인 덱 카드';
+  const kind = element('small', '', 'builder-card-kind');
+  kind.dataset.group = group;
+  if (unlimited) {
+    kind.textContent = '엑스트라 Debut';
+    kind.dataset.rule = 'extra';
+    return kind;
+  }
+  function addToken(text, tone) {
+    const token = element('span', text, 'builder-kind-token');
+    token.dataset.tone = tone;
+    kind.append(token);
+  }
+  if (level) {
+    addToken(level, card.bloomLevelCode);
+    kind.append(' ');
+  }
+  if (code === 'buzzCharacter') {
+    addToken('Buzz', 'buzz');
+    kind.append(' 홀로멤');
+  } else if (type.endsWith(' (LIMITED)')) {
+    kind.append(type.slice(0, -' (LIMITED)'.length), ' (');
+    addToken('LIMITED', 'limited');
+    kind.append(')');
+  } else {
+    kind.append(type);
+  }
+  return kind;
+}
+
+function deckRow(group, number, count, issue) {
+  const item = element('li', '', 'builder-line');
+  const card = cardsByNumber.get(number);
+  const label = card?.name || number;
+  const details = element('div', '', 'builder-line-details');
+  if (card) {
+    const detail = button(label, 'builder-detail-link', () => openCard(card, detail));
+    detail.setAttribute('aria-haspopup', 'dialog');
+    details.append(detail);
+  } else {
+    details.append(element('strong', label));
+  }
+  if (label !== number) details.append(element('small', number));
+  details.append(cardKind(card, group, unlimitedCopies.has(number)));
+  if (issue) details.append(element('small', issue, 'builder-line-error'));
+  const controls = element('div', '', 'builder-qty');
+  const qty = element('span', String(count));
+  const change = (delta) => {
+    const rows = [...item.parentNode.children];
+    const neighbor = item.nextElementSibling || item.previousElementSibling;
+    const neighborIndex = rows.indexOf(neighbor);
+    const section = item.closest('section');
+    const nextCount = setQuantity(group, number, delta);
+    const replacement = byId(`deck-${group}`);
+    const nextRow = replacement.querySelector(`[data-number="${CSS.escape(number)}"]`);
+    const fallbackIndex = neighborIndex > rows.indexOf(item) ? neighborIndex - 1 : neighborIndex;
+    const fallback = replacement.querySelectorAll('.builder-line')[fallbackIndex];
+    if (nextCount) nextRow.querySelector(delta < 0 ? '.builder-minus' : '.builder-plus').focus();
+    else (fallback?.querySelector('.builder-minus') || byId(`${section.id}-title`)).focus();
+  };
+  controls.append(button('−', 'builder-minus', () => change(-1), `${label} ${number} 한 장 빼기`), qty,
+    button('+', 'builder-plus', () => change(1), `${label} ${number} 한 장 더하기`));
+  item.dataset.number = number;
+  if (card) {
+    const preview = button('', 'builder-deck-art builder-art-button', () => openCard(card, preview), `${label} ${number} 상세`);
+    preview.setAttribute('aria-haspopup', 'dialog');
+    preview.append(artwork(card, true));
+    item.append(preview);
+  } else {
+    item.append(element('span', number, 'builder-deck-art art'));
+  }
+  item.append(details, controls);
+  return item;
+}
+
+function renderDeck() {
+  const report = deckIssues(deck, cardGroups, unlimitedCopies);
+  const counts = [];
+  const sections = groups.map(([key, label, target]) => {
+    const total = groupTotal(deck[key]);
+    counts.push(`${total}/${target}`);
+    const section = element('section', '', 'builder-section');
+    section.id = `deck-${key}`;
+    const heading = element('h3', label);
+    heading.id = `${section.id}-title`;
+    heading.tabIndex = -1;
+    const header = element('div', '', 'builder-section-title');
+    header.append(heading, element('span', `${total}/${target}`, 'builder-count'));
+    const meter = element('progress', '', 'builder-meter');
+    meter.max = target;
+    meter.value = Math.min(total, target);
+    meter.setAttribute('aria-label', `${label} ${total}/${target}장`);
+    if (total > target) meter.dataset.excess = '';
+    section.append(header, meter);
+    if (report.groups[key].length) section.append(element('p', report.groups[key][0],
+      total > target ? 'builder-line-error' : 'builder-missing'));
+    if (total) {
+      const rows = element('ul', '', 'builder-lines');
+      rows.append(...Object.entries(deck[key]).map(([number, count]) =>
+        deckRow(key, number, count, report.cards[key].get(number))));
+      section.append(rows);
+    }
+    return section;
+  });
+  byId('deck-sections').replaceChildren(...sections);
+  deckTab.textContent = `내 덱 · ${counts.join(' · ')}`;
+  const status = byId('deck-check');
+  status.textContent = report.complete ? '기본 구성 충족' : '수량 또는 카드 구성을 확인하세요.';
+  status.dataset.complete = String(report.complete);
+  byId('copy-deck').disabled = !groups.some(([key]) => groupTotal(deck[key]));
+}
+
+function clearCopy() {
+  byId('copy-status').textContent = '';
+  byId('copy-text').hidden = true;
+}
+
+function addLabel(count) {
+  return count ? `+ 추가 · ${count}장` : '+ 추가';
+}
+
+function cardTile(card) {
+  const item = element('li', '', 'builder-tile');
+  const name = translationText('strong', card.nameEntry);
+  const meta = element('small', card.cardNumber);
+  const detail = button('', 'builder-art-button', () => openCard(card, detail), `${card.name} ${card.cardNumber} 상세`);
+  detail.setAttribute('aria-haspopup', 'dialog');
+  detail.append(artwork(card, true));
+  item.append(detail);
+  const info = element('div', '', 'builder-tile-info');
+  info.append(name, meta, cardKind(card, card.group));
+  const add = button(addLabel(deck[card.group][card.cardNumber]), 'builder-add',
+    () => setQuantity(card.group, card.cardNumber, 1), `${card.name} ${card.cardNumber} 추가`);
+  add.dataset.group = card.group;
+  add.dataset.number = card.cardNumber;
+  item.append(info, add);
+  return item;
+}
+
+function appendMatches() {
+  byId('builder-cards').append(...matches.slice(visibleCount, visibleCount + pageSize).map(cardTile));
+  visibleCount += pageSize;
+  more.hidden = visibleCount >= matches.length;
+}
+
+function renderCatalog(limit = pageSize) {
+  const query = searchKey(search.value);
+  const selection = type.value;
+  matches = cards.filter((card) => {
+    const typeMatches = !selection || selection === card.group ||
+      (selection === 'character' && ['character', 'buzzCharacter'].includes(card.cardTypeCode)) ||
+      (selection === 'support' && card.group === 'main_deck' && card.cardTypeCode?.startsWith('support'));
+    return typeMatches && (!color.value || card.colorCodes.includes(color.value)) &&
+      (!query || card.searchValues.some((value) => value.includes(query)));
+  });
+  byId('catalog-status').textContent = catalogUnavailable ? '카드 목록을 불러오지 못했어요. 새로고침해 주세요.'
+    : matches.length ? `카드 ${matches.length.toLocaleString('ko')}개` : '검색 결과가 없어요. 검색어나 필터를 바꿔 보세요.';
+  if (snapshotOnly) byId('catalog-status').append(' · 저장된 목록 · 확인된 종류와 색상으로 필터링');
+  byId('builder-cards').replaceChildren();
+  visibleCount = 0;
+  while (visibleCount < Math.min(limit, matches.length)) appendMatches();
+  more.hidden = visibleCount >= matches.length;
+}
+
+function useCatalog(snapshot, live) {
+  cardDetails = live ?? snapshot;
+  cards = prepareCards(snapshot?.incoming ?? [], live?.incoming);
+  cardsByNumber = new Map();
+  cardGroups = new Map();
+  unlimitedCopies = new Set();
+  for (const card of cards) {
+    if (!cardsByNumber.has(card.cardNumber)) cardsByNumber.set(card.cardNumber, card);
+    cardGroups.set(card.cardNumber, card.group);
+    if (card.unlimitedCopies) unlimitedCopies.add(card.cardNumber);
+  }
+  const focused = document.activeElement;
+  const number = focused.closest('.builder-tile')?.querySelector('.builder-add')?.dataset.number;
+  search.disabled = type.disabled = color.disabled = false;
+  snapshotOnly = !live;
+  catalogUnavailable = false;
+  renderCatalog(Math.max(pageSize, visibleCount));
+  renderDeck();
+  if (number) {
+    const replacement = byId('builder-cards').querySelector(`[data-number="${CSS.escape(number)}"]`);
+    (focused.classList.contains('builder-art-button')
+      ? replacement?.closest('.builder-tile').querySelector('.builder-art-button') || search
+      : replacement || search).focus({ preventScroll: true });
+  }
+}
+
+async function loadCatalog() {
+  const liveResult = loadCardData().catch(() => null);
+  const snapshot = await loadSnapshot(tournamentData).catch(() => null);
+  if (snapshot) useCatalog(snapshot);
+  const live = await liveResult;
+  if (live) useCatalog(snapshot, live);
+  else if (!snapshot) {
+    catalogUnavailable = true;
+    renderCatalog();
+  }
+}
+
+async function initialize() {
+  const last = loadSavedDecks();
+  const params = new URLSearchParams(location.search);
+  const code = params.get('from')?.trim().toUpperCase();
+  if (code) {
+    const notice = byId('import-status');
+    notice.hidden = false;
+    notice.textContent = '대회 덱 구성을 복사하는 중…';
+    const data = await tournamentData.catch(() => null);
+    const source = data?.decks.find((entry) => entry.code === code);
+    if (source) {
+      openDeck(createDeck(crypto.randomUUID(), source));
+      params.delete('from');
+      const url = new URL(location.href);
+      url.search = params.toString();
+      history.replaceState(history.state, '', url);
+      notice.textContent = '대회 덱을 내 덱에 복사했어요. 수량을 바꿔 나만의 덱을 만들어 보세요.';
+      selectPane('deck');
+      return;
+    } else {
+      notice.textContent = data ? '대회 덱을 찾을 수 없어요. 대회 덱 목록에서 다시 선택해 주세요.'
+        : '대회 덱을 불러오지 못했어요. 페이지를 새로고침해 주세요.';
+    }
+  }
+  openDeck(savedDecks.get(last) || savedDecks.values().next().value || createDeck(crypto.randomUUID()));
+}
+
+for (const control of layoutButtons) {
+  control.addEventListener('click', () => {
+    if (control.getAttribute('aria-expanded') === 'false') {
+      setLayout('both');
+    } else {
+      setLayout(control.dataset.panel === 'catalog' ? 'deck' : 'catalog');
+    }
+  });
+}
+desktop.addEventListener('change', updateDeckLayout);
+for (const control of workspace.querySelectorAll('.builder-switch button')) {
+  control.addEventListener('click', () => {
+    selectPane(control.dataset.pane);
+    workspace.scrollIntoView({ block: 'start' });
+  });
+}
+picker.addEventListener('change', () => {
+  openDeck(savedDecks.get(picker.value));
+  if (cards.length) renderCatalog();
+});
+byId('new-deck').addEventListener('click', () => {
+  openDeck(createDeck(crypto.randomUUID()));
+  byId('import-status').hidden = true;
+  if (cards.length) renderCatalog();
+  selectPane('deck');
+  if (workspace.dataset.layout === 'catalog') setLayout('deck');
+  nameInput.focus();
+});
+nameInput.addEventListener('input', () => {
+  edit((next) => { next.name = nameInput.value; });
+  picker.selectedOptions[0].textContent = deckLabel(deck);
+  clearCopy();
+});
+search.addEventListener('input', () => renderCatalog());
+type.addEventListener('change', () => renderCatalog());
+color.addEventListener('change', () => renderCatalog());
+more.addEventListener('click', () => {
+  const first = byId('builder-cards').children.length;
+  appendMatches();
+  byId('builder-cards').children[first]?.querySelector('button')?.focus();
+});
+byId('copy-deck').addEventListener('click', async () => {
+  const text = deckText(deck);
+  const status = byId('copy-status');
+  try {
+    await navigator.clipboard.writeText(text);
+    status.textContent = '덱 목록을 복사했어요.';
+  } catch {
+    const field = byId('copy-text');
+    field.hidden = false;
+    field.value = text;
+    field.focus();
+    field.select();
+    status.textContent = '선택된 덱 목록을 복사해 주세요.';
+  }
+});
+await initialize();
+await loadCatalog();
