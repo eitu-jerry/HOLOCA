@@ -691,25 +691,27 @@ input::placeholder { color: var(--muted); opacity: 1; }
   box-shadow: 0 .5px 0 #14243c55, 0 3px 7px -4px #14243c60;
 }
 .detail-art-object .art:has(img) {
-  position: relative;
-  isolation: isolate;
   aspect-ratio: 400 / 559;
   border-radius: inherit;
   background: transparent;
 }
-.detail-art-object .art:has(img)::before,
-.detail-art-object .art:has(img)::after {
+:is(.detail-art-toggle, .builder-art-button[data-rarity]) .art:has(img) {
+  position: relative;
+  isolation: isolate;
+}
+:is(.detail-art-toggle, .builder-art-button[data-rarity]) .art:has(img)::before,
+:is(.detail-art-toggle, .builder-art-button[data-rarity]) .art:has(img)::after {
   position: absolute;
   inset: 0;
   border-radius: inherit;
   pointer-events: none;
   content: "";
 }
-.detail-art-object .art:has(img)::before {
+:is(.detail-art-toggle, .builder-art-button[data-rarity]) .art:has(img)::before {
   background-image: var(--foil-background, none);
   mask-image: var(--foil-mask, linear-gradient(#000 60%, #0008 94%));
   mix-blend-mode: screen;
-  opacity: var(--foil-idle, 0);
+  opacity: 0;
 }
 .detail-art-object .art:has(img)::after {
   background: radial-gradient(ellipse at 28% 24%, #fff6, #fff2 33%, transparent 72%);
@@ -722,146 +724,150 @@ input::placeholder { color: var(--muted); opacity: 1; }
 .detail-art-toggle[data-rarity="C"] .art:has(img)::after {
   background: none;
 }
-.detail-art-toggle[data-rarity="P"] {
-  --foil-idle: .30;
+:is(.detail-art-toggle, .builder-art-button)[data-rarity="P"] {
   --foil-peak: .49;
-  --foil-hue-scale: .2;
   --foil-background: linear-gradient(155deg, #dcc4a791, #9cadca5c 43%, #d8c5ad8c 74%, #e5d2b4aa);
   --foil-mask: radial-gradient(ellipse at center, transparent 50%, #0003 65%, #000 92%);
 }
-.detail-art-toggle[data-rarity="R"] {
-  --foil-idle: .24;
+:is(.detail-art-toggle, .builder-art-button)[data-rarity="R"] {
   --foil-peak: .54;
-  --foil-hue-scale: 0;
   --foil-background: linear-gradient(119deg, transparent 36%, #a0b6c43d 43%, #d2e3ed9e 47%, #e7f5ffce 49%, #a5b9cb84 52%, transparent 61%);
 }
-.detail-art-toggle[data-rarity="RR"] {
-  --foil-idle: .17;
+:is(.detail-art-toggle, .builder-art-button)[data-rarity="RR"] {
   --foil-peak: .47;
   --foil-background:
     radial-gradient(ellipse at 23% 26%, #8bcbd966, transparent 62%),
     linear-gradient(126deg, transparent 18%, #aca8e655 37%, #b6e8d978 51%, #ecb89766 65%, transparent 84%);
   --foil-mask: radial-gradient(ellipse at 48% 36%, #000 29%, #0008 64%, #0003 88%);
 }
-.detail-art-toggle[data-rarity="OSR"] {
-  --foil-idle: .20;
+:is(.detail-art-toggle, .builder-art-button)[data-rarity="OSR"] {
   --foil-peak: .48;
   --foil-background:
     radial-gradient(ellipse at 28% 25%, #c6e0ee88, transparent 68%),
     linear-gradient(32deg, #8cbbdb44, transparent 34%, #eac7a151 62%, #c5b0e074);
 }
-.detail-art-toggle[data-rarity="S"] {
-  --foil-idle: .36;
+:is(.detail-art-toggle, .builder-art-button)[data-rarity="S"] {
   --foil-peak: .61;
   --foil-background:
     radial-gradient(ellipse at 76% 25%, #ffadd992, transparent 59%),
     linear-gradient(143deg, transparent 10%, #ac94e86b 26%, #65d9ddaa 45%, #8be5b096 60%, #dfafde88 77%, transparent 94%);
 }
-.detail-art-toggle[data-rarity="SR"] {
-  --foil-idle: .26;
+:is(.detail-art-toggle, .builder-art-button)[data-rarity="SR"] {
   --foil-peak: .65;
   --foil-background:
     linear-gradient(148deg, #977be948, #d2a1e455 25%, #e4b8c86e 42%, #cfe8ed88 54%, #82cddd68 72%, #829ed033);
 }
-.detail-art-toggle[data-rarity="SY"] {
-  --foil-idle: .28;
+:is(.detail-art-toggle, .builder-art-button)[data-rarity="SY"] {
   --foil-peak: .68;
   --foil-background:
     radial-gradient(ellipse at 22% 22%, #efd8ab86, transparent 58%),
     radial-gradient(ellipse at 76% 66%, #d6abe071, transparent 59%),
     linear-gradient(145deg, #9cbeed55, #9ee1d973 42%, #b5a1dd66 78%, transparent);
-  --foil-mask: none;
+  --foil-mask: linear-gradient(#000, #000);
 }
-.detail-art-toggle[data-rarity="UR"] {
+:is(.detail-art-toggle, .builder-art-button)[data-rarity="UR"] {
   --foil-background:
     linear-gradient(37deg, transparent 29%, #c1a9ff20 41%, #c9eeffbc 48%, transparent 59%),
     linear-gradient(123deg, #8245e960, #df69b995 29%, #f3c277a3 43%, #62e5bfb2 54%, #4faaf29c 69%, #a981ed50 88%);
 }
-.detail-art-toggle[data-rarity="OUR"] {
+:is(.detail-art-toggle, .builder-art-button)[data-rarity="OUR"] {
   --foil-background:
     radial-gradient(ellipse at 35% 40%, transparent 29%, #b8d3ff3d 46%, #defff9bf 54%, transparent 72%),
     conic-gradient(from 132deg at 42% 45%, #b47ed89a, #8fcfffaa, #70d9b793, #f2cc8d9a, #b47ed89a);
   --foil-mask: radial-gradient(ellipse at 50% 44%, #0004 9%, #000b 48%, #000 79%);
 }
-.detail-art-toggle[data-rarity="HR"] {
-  --foil-hue-scale: .45;
+:is(.detail-art-toggle, .builder-art-button)[data-rarity="HR"] {
   --foil-background:
     radial-gradient(ellipse at 22% 39%, transparent 32%, #c38d4b55 44%, #ffe1a0d6 55%, transparent 70%),
     linear-gradient(132deg, #a074db66, #c18a4c88 29%, #f2ca7ca6 50%, #82d3b774 71%, #b282d86e 94%);
   --foil-mask: radial-gradient(ellipse at 50% 47%, #0003 23%, #000a 63%, #000 77%);
 }
-.detail-art-toggle[data-rarity="SEC"] {
-  --foil-hue-scale: .25;
-  --flash-idle: .38;
-  --flash-boost: .57;
-  --foil-background:
-    linear-gradient(121deg, transparent 35%, #be79352f 41%, #ffc97195 46%, #ffdf91de 48.5%, #fff6d0 50%, #ffe4a4e1 51.5%, #efb65991 54%, #d2974a3a 60%, transparent 66%);
-  --foil-mask:
-    radial-gradient(ellipse 60% 48% at 50% 45%, #000 28%, #000d 53%, #0006 76%, transparent 100%),
-    repeating-linear-gradient(152deg, #000 0 .75px, #0009 1.2px, #000 2.4px);
+:is(.detail-art-toggle, .builder-art-button)[data-rarity="SEC"] {
+  --foil-peak: .77;
+  --flash-boost: .71;
+  --foil-sweep-light: radial-gradient(ellipse 60% 50% at center, #000 16%, #000d 38%, #0006 70%, transparent);
+  --foil-flash-light: radial-gradient(ellipse 60% 50% at 54% 53%, #000 12%, #000b 42%, #0005 72%, transparent);
+  --foil-background: radial-gradient(ellipse at 24% 26%, #ffe7ae8c 0%, #ffca6765 49%, #efa23445 100%);
+  --foil-mask: repeating-linear-gradient(152deg, #000 0 .75px, #000b 1.2px, #000 2.4px);
 }
-.detail-art-toggle[data-rarity="SEC"] .art:has(img)::before {
+:is(.detail-art-toggle, .builder-art-button)[data-rarity="SEC"] .art:has(img)::before {
   z-index: 1;
-  mask-composite: intersect;
 }
 
-.detail-art-toggle:is([data-rarity="UR"], [data-rarity="OUR"], [data-rarity="HR"], [data-rarity="SEC"]) {
-  --foil-idle: .46;
+:is(.detail-art-toggle, .builder-art-button):is([data-rarity="UR"], [data-rarity="OUR"], [data-rarity="HR"]) {
   --foil-peak: .77;
 }
-.detail-art-toggle[data-rarity="SEC"] { --foil-idle: .62; --foil-peak: 1; }
-.detail-art-toggle[data-rarity="UR"] {
+:is(.detail-art-toggle, .builder-art-button)[data-rarity="UR"] {
   --foil-flash:
     linear-gradient(145deg, transparent 18%, #8758ff 25%, #ed8cffc9 29%, transparent 38%),
     linear-gradient(126deg, transparent 55%, #58ffc5de 64%, #a7edfff2 69%, transparent 80%);
 }
-.detail-art-toggle:is([data-rarity="OUR"], [data-rarity="SEC"]) {
+:is(.detail-art-toggle, .builder-art-button):is([data-rarity="OUR"], [data-rarity="SEC"]) {
   --opal-mint: 131 255 237;
   --opal-blue: 91 163 255;
   --opal-pink: 248 153 255;
   --opal-violet: 145 116 245;
 }
-.detail-art-toggle[data-rarity="OUR"] {
+:is(.detail-art-toggle, .builder-art-button)[data-rarity="OUR"] {
   --foil-flash:
     radial-gradient(ellipse at 13% 20%, rgb(var(--opal-mint)) 0%, rgb(var(--opal-blue) / .68) 26%, transparent 54%),
     radial-gradient(ellipse at 96% 71%, rgb(var(--opal-pink)) 0%, rgb(var(--opal-violet) / .86) 24%, transparent 53%);
 }
-.detail-art-toggle[data-rarity="HR"] {
+:is(.detail-art-toggle, .builder-art-button)[data-rarity="HR"] {
   --foil-flash:
     linear-gradient(152deg, #ffdc81 2%, #f9a43edc 11%, transparent 28%),
     linear-gradient(128deg, transparent 66%, #ce79289c 78%, #fff0ad 88%, #ffc45a80 94%, transparent);
 }
-.detail-art-toggle[data-rarity="SEC"] {
+:is(.detail-art-toggle, .builder-art-button)[data-rarity="SEC"] {
   --foil-flash:
-    radial-gradient(ellipse at 10% 14%, #40ffe4, rgb(var(--opal-blue) / .88) 33%, transparent 72%),
-    radial-gradient(ellipse at 90% 39%, #ff62e5, rgb(var(--opal-violet) / .92) 32%, transparent 71%),
-    conic-gradient(from 42deg at 48% 36%, #a15cff64, #6affda18, #45bbff92, #ff77d380, #a15cff64);
+    radial-gradient(ellipse at 10% 14%, #40ffe477, rgb(var(--opal-blue) / .46) 33%, transparent 72%),
+    radial-gradient(ellipse at 90% 39%, #ff62e577, rgb(var(--opal-violet) / .52) 32%, transparent 71%),
+    conic-gradient(from 42deg at 48% 36%, #a15cff48, #6affda18, #45bbff64, #ff77d350, #a15cff48);
 }
-.detail-art-toggle:is([data-rarity="UR"], [data-rarity="OUR"], [data-rarity="HR"], [data-rarity="SEC"]) .art:has(img)::after {
+:is(.detail-art-toggle, .builder-art-button):is([data-rarity="UR"], [data-rarity="OUR"], [data-rarity="HR"], [data-rarity="SEC"]) .art:has(img)::after {
   background: var(--foil-flash);
   mix-blend-mode: screen;
-  opacity: .24;
+  opacity: 0;
 }
-.detail-art-toggle[data-rarity="SEC"] .art:has(img)::after {
-  opacity: var(--flash-idle);
+
+/* Keep the rarity visible across the grid even while the cards are idle. */
+.builder-art-button[data-rarity] .art:has(img)::before {
+  opacity: calc(var(--foil-peak, 0) * .38);
+}
+.builder-art-button[data-rarity] .art:has(img)::after {
+  opacity: calc(var(--flash-boost, .46) * .35);
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  #detail[open] .detail-art-toggle[data-rarity="SEC"]:not([data-tilting]) .art:has(img)::before {
-    animation: sec-gold-reflection 8s ease-in-out infinite;
+  :is(#detail[open] .detail-art-toggle, .builder-page:not(:has(#detail[open])) .builder-art-button[data-foil-visible])[data-rarity] .art:has(img)::before {
+    --sweep-opacity: var(--foil-peak, 0);
+    /* Move the light across the stationary, rarity-specific foil pattern. */
+    mask-image:
+      var(--foil-sweep-light, linear-gradient(to bottom right, transparent 37%, #0002 44%, #000 50%, #0008 55%, transparent 64%)),
+      var(--foil-mask, linear-gradient(#000 60%, #0008 94%));
+    mask-composite: intersect;
   }
-  #detail[open] .detail-art-toggle[data-rarity="SEC"]:not([data-tilting]) .art:has(img)::after {
-    animation: sec-opal-reflection 8s ease-in-out infinite;
+  :is(#detail[open] .detail-art-toggle, .builder-page:not(:has(#detail[open])) .builder-art-button[data-foil-visible]):is([data-rarity="UR"], [data-rarity="OUR"], [data-rarity="HR"], [data-rarity="SEC"]) .art:has(img)::after {
+    --sweep-opacity: var(--flash-boost, .46);
+    /* The offset highlight follows the main reflection across the foil. */
+    mask-image: var(--foil-flash-light, radial-gradient(ellipse 24% 20% at 56% 55%, #000 8%, #0009 48%, transparent));
   }
-  @keyframes sec-gold-reflection {
-    0%, 100% { opacity: var(--foil-idle); filter: brightness(1); }
-    25% { opacity: .96; filter: brightness(1.17); }
-    68% { opacity: .51; filter: brightness(.93); }
+  :is(#detail[open] .detail-art-toggle, .builder-page:not(:has(#detail[open])) .builder-art-button[data-foil-visible])[data-rarity] .art:has(img)::before,
+  :is(#detail[open] .detail-art-toggle, .builder-page:not(:has(#detail[open])) .builder-art-button[data-foil-visible]):is([data-rarity="UR"], [data-rarity="OUR"], [data-rarity="HR"], [data-rarity="SEC"]) .art:has(img)::after {
+    mask-size: 240% 240%, 100% 100%, 100% 100%;
+    mask-repeat: no-repeat;
+    animation: detail-foil-travel 3s cubic-bezier(.37, 0, .63, 1) infinite,
+      detail-foil-glow 3s ease infinite;
   }
-  @keyframes sec-opal-reflection {
-    0%, 100% { opacity: var(--flash-idle); filter: hue-rotate(0deg) saturate(1); }
-    28% { opacity: .29; filter: hue-rotate(-16deg) saturate(1.08); }
-    66% { opacity: .64; filter: hue-rotate(24deg) saturate(1.26); }
+  /* The sweep covers the artwork in the first second of each cycle. */
+  @keyframes detail-foil-travel {
+    from { mask-position: 0 0, 0 0, 0 0; }
+    33.333333%, to { mask-position: 100% 100%, 0 0, 0 0; }
+  }
+  @keyframes detail-foil-glow {
+    from, 33.333333%, to { opacity: 0; }
+    14% { opacity: var(--sweep-opacity); }
+    23% { opacity: calc(var(--sweep-opacity) * .62); }
   }
 }
 
@@ -869,8 +875,6 @@ input::placeholder { color: var(--muted); opacity: 1; }
   .detail-art-toggle {
     --card-x: var(--card-pointer-x, 0);
     --card-y: var(--card-pointer-y, 0);
-    /* A stationary light catches the card as it tilts toward the upper left. */
-    --card-reflection: clamp(0, .42 - var(--card-x) * .32 - var(--card-y) * .30, 1);
   }
   .detail-art-toggle:has(img)::before { transition: transform 230ms ease-out; }
   .detail-art-object:has(img) {
@@ -878,22 +882,8 @@ input::placeholder { color: var(--muted); opacity: 1; }
       rotateX(calc(var(--card-y) * -14deg)) rotateY(calc(var(--card-x) * 15deg));
     transition: transform 260ms cubic-bezier(.2, .75, .25, 1);
   }
-  .detail-art-object .art:has(img)::before,
-  .detail-art-object .art:has(img)::after { transition: opacity 180ms ease-out, filter 180ms ease-out; }
   .detail-art-toggle[data-tilting] { --card-lift: 5px; }
   .detail-art-toggle[data-tilting] .detail-art-object { transition-duration: 95ms; }
-  .detail-art-toggle[data-tilting] .art:has(img)::before {
-    --foil-base: var(--foil-idle, 0);
-    opacity: calc(var(--foil-base) + (var(--foil-peak, 0) - var(--foil-base)) * var(--card-reflection));
-    filter: hue-rotate(calc((var(--card-x) * 18deg + var(--card-y) * 10deg) * var(--foil-hue-scale, 1)));
-  }
-  .detail-art-toggle[data-tilting] .art:has(img)::after {
-    opacity: calc(.25 + .28 * var(--card-reflection));
-  }
-  .detail-art-toggle[data-tilting]:is([data-rarity="UR"], [data-rarity="OUR"], [data-rarity="HR"], [data-rarity="SEC"]) .art:has(img)::after {
-    /* A second reflection catches the other side without shifting the foil. */
-    opacity: clamp(var(--flash-idle, .24), var(--flash-boost, .46) + var(--card-x) * .18 - var(--card-y) * .14, .75);
-  }
 }
 .detail-art-hint {
   position: absolute;

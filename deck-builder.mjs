@@ -26,6 +26,21 @@ const dialog = byId('detail');
 const openModal = bindCardModal(dialog);
 const more = byId('builder-more');
 const tournamentData = readJson('./data/tournament-decks.json');
+const foilObserver = typeof IntersectionObserver === 'function' ? new IntersectionObserver((entries) => {
+  for (const { target, intersectionRatio } of entries) {
+    target.toggleAttribute('data-foil-visible', intersectionRatio >= .15);
+  }
+}, { threshold: .15 }) : null;
+workspace.addEventListener('animationstart', (event) => {
+  if (event.animationName !== 'detail-foil-travel' || event.pseudoElement !== '::before') return;
+  if (!event.target.closest('.builder-art-button[data-foil-visible]')) return;
+  // Use the document timeline so a card entering the view joins the current cycle.
+  for (const animation of event.target.getAnimations({ subtree: true })) {
+    if (animation.animationName === 'detail-foil-travel' || animation.animationName === 'detail-foil-glow') {
+      animation.startTime = 0;
+    }
+  }
+});
 let deck;
 let cards = [];
 let matches = [];
@@ -123,6 +138,23 @@ function button(text, classes, action, label) {
   if (label) control.setAttribute('aria-label', label);
   control.addEventListener('click', action);
   return control;
+}
+
+function cardPreview(card, label, classes = 'builder-art-button') {
+  const preview = button('', classes, () => openCard(card, preview), label);
+  const rarity = card.rarityCode?.trim().toUpperCase() ?? '';
+  preview.setAttribute('aria-haspopup', 'dialog');
+  preview.dataset.rarity = rarity;
+  preview.append(artwork(card, true));
+  if (card.image && rarity && rarity !== 'C' && rarity !== 'U') foilObserver?.observe(preview);
+  return preview;
+}
+
+function replaceCardPreviews(container, ...children) {
+  if (foilObserver) {
+    for (const preview of container.querySelectorAll('.builder-art-button[data-rarity]')) foilObserver.unobserve(preview);
+  }
+  container.replaceChildren(...children);
 }
 
 function openCard(card, opener) {
@@ -264,10 +296,7 @@ function deckRow(group, number, printing, count, issue) {
   item.dataset.number = number;
   item.dataset.printing = printing ?? '';
   if (card) {
-    const preview = button('', 'builder-deck-art builder-art-button', () => openCard(card, preview), `${label} ${number} 상세`);
-    preview.setAttribute('aria-haspopup', 'dialog');
-    preview.append(artwork(card, true));
-    item.append(preview);
+    item.append(cardPreview(card, `${label} ${number} 상세`, 'builder-deck-art builder-art-button'));
   } else {
     item.append(element('span', number, 'builder-deck-art art'));
   }
@@ -305,7 +334,7 @@ function renderDeck() {
     }
     return section;
   });
-  byId('deck-sections').replaceChildren(...sections);
+  replaceCardPreviews(byId('deck-sections'), ...sections);
   deckTab.textContent = `내 덱 · ${counts.join(' · ')}`;
   const status = byId('deck-check');
   status.textContent = report.complete ? '기본 구성 충족' : '수량 또는 카드 구성을 확인하세요.';
@@ -326,10 +355,7 @@ function cardTile(card) {
   const item = element('li', '', 'builder-tile');
   const name = translationText('strong', card.nameEntry);
   const meta = element('small', [card.cardNumber, card.rarityCode].filter(Boolean).join(' · '));
-  const detail = button('', 'builder-art-button', () => openCard(card, detail), `${card.name} ${card.cardNumber} 상세`);
-  detail.setAttribute('aria-haspopup', 'dialog');
-  detail.append(artwork(card, true));
-  item.append(detail);
+  item.append(cardPreview(card, `${card.name} ${card.cardNumber} 상세`));
   const info = element('div', '', 'builder-tile-info');
   info.append(name, meta, cardKind(card, card.group));
   const printing = printingKey(card.image ?? card.imageUrl);
@@ -362,7 +388,7 @@ function renderCatalog(limit = pageSize) {
   byId('catalog-status').textContent = catalogUnavailable ? '카드 목록을 불러오지 못했어요. 새로고침해 주세요.'
     : matches.length ? `카드 ${matches.length.toLocaleString('ko')}개` : '검색 결과가 없어요. 검색어나 필터를 바꿔 보세요.';
   if (snapshotOnly) byId('catalog-status').append(' · 저장된 목록 · 확인된 종류와 색상으로 필터링');
-  byId('builder-cards').replaceChildren();
+  replaceCardPreviews(byId('builder-cards'));
   visibleCount = 0;
   while (visibleCount < Math.min(limit, matches.length)) appendMatches();
   more.hidden = visibleCount >= matches.length;
