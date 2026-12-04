@@ -28,7 +28,7 @@ WAIT_FOR_RESULTS = r"""({end, selector, seen, total}) => {
     if (!match) return false;
     const [start, pageEnd, resultCount] = match.slice(1).map(value => Number(value.replaceAll(',', '')));
     if (start !== end + 1 || pageEnd < start || pageEnd > resultCount ||
-        (total !== null && resultCount !== total)) return false;
+        (end > 0 && resultCount !== total)) return false;
 
     const cards = [...document.querySelectorAll(selector)];
     if (cards.length !== pageEnd - start + 1) return false;
