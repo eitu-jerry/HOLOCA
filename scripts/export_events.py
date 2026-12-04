@@ -23,6 +23,21 @@ READ_CARDS = """cards => cards.map(card => {
     return {title: title?.textContent.trim() ?? '',
             url: title?.closest('a')?.href ?? '', text: card.innerText, sessions};
 })"""
+WAIT_FOR_RESULTS = r"""({end, selector, seen, total}) => {
+    const match = document.body.innerText.match(/Showing ([\d,]+) - ([\d,]+) of ([\d,]+) results/);
+    if (!match) return false;
+    const [start, pageEnd, resultCount] = match.slice(1).map(value => Number(value.replaceAll(',', '')));
+    if (start !== end + 1 || pageEnd < start || pageEnd > resultCount ||
+        (total !== null && resultCount !== total)) return false;
+
+    const cards = [...document.querySelectorAll(selector)];
+    if (cards.length !== pageEnd - start + 1) return false;
+    const key = JSON.stringify(cards.map(card => [
+        card.querySelector('.event-title')?.closest('a')?.href ?? '',
+        card.innerText,
+    ]));
+    return !seen.includes(key) && {key, pageEnd, resultCount};
+}"""
 
 
 def parse_card(card):
@@ -55,24 +70,34 @@ def parse_card(card):
 
 
 def collect(page):
+    from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
+
     page.goto(SEARCH_URL, wait_until="domcontentloaded")
     summary = page.get_by_text(RESULTS, exact=True)
     end = 0
+    total = None
+    seen = []
     events = {}
     while True:
-        page.wait_for_function(
-            r"""end => {
-                const match = document.body.innerText.match(/Showing ([\d,]+) - ([\d,]+) of ([\d,]+) results/);
-                return match && Number(match[2].replaceAll(',', '')) > end;
-            }""",
-            arg=end,
-        )
+        try:
+            ready = page.wait_for_function(
+                WAIT_FOR_RESULTS,
+                arg={"end": end, "selector": CARDS, "seen": seen, "total": total},
+                polling=100,
+            ).json_value()
+        except PlaywrightTimeoutError as error:
+            raise ValueError(
+                f"BushiNavi did not load a new, complete results page after card {end}"
+            ) from error
+
         start, page_end, total = (
             int(value.replace(",", "")) for value in RESULTS.search(summary.inner_text()).groups()
         )
         cards = page.locator(CARDS).evaluate_all(READ_CARDS)
-        if start != end + 1 or len(cards) != page_end - start + 1:
-            raise ValueError("BushiNavi returned an incomplete results page")
+        if (start != end + 1 or page_end != ready["pageEnd"] or total != ready["resultCount"]
+                or len(cards) != page_end - start + 1):
+            raise ValueError("BushiNavi results changed while reading the page")
+        seen.append(ready["key"])
 
         for card in cards:
             for event in parse_card(card):
