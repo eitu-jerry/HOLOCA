@@ -4,7 +4,8 @@ import {
   aliasesByCardNumber, aliasesByJapaneseCardName, aliasesByJapaneseNameFragment,
 } from './search-aliases.mjs?v=ririka-kaela-names';
 import { cardTagRelations } from './card-tags.mjs';
-import { loadCardData } from './card-data.mjs?v=effect-colors';
+import { loadLibraryCardData } from './card-data.mjs?v=printing-audit';
+import { previewLabel } from './card-previews.mjs';
 import { artwork, cardSections, showCard, translationText, types } from './card-dialog.mjs?v=effect-color-priority';
 import { normalizeKoreanCardTerms } from './korean-card-terms.mjs?v=effect-colors';
 import { bindTranslationToggle, translationEnabled } from './translation-view.mjs';
@@ -12,6 +13,7 @@ import { bindTranslationToggle, translationEnabled } from './translation-view.mj
 const pageSize = 24;
 const byId = (id) => document.getElementById(id);
 const search = byId('search');
+const includePreviews = byId('library-include-previews');
 const tagSearch = byId('tag-search');
 const tagScope = byId('tag-scope');
 const type = byId('type');
@@ -34,6 +36,7 @@ let productCatalog = new Map();
 const params = new URLSearchParams(location.search);
 const filters = [search, type, productType, product, bloomLevel, tagSearch, tagScope];
 const renderedTextQueries = new Map();
+includePreviews.checked = params.get('previews') === '1';
 search.value = params.get('q') ?? '';
 tagSearch.value = params.get('tag') ?? '';
 const scope = params.get('scope');
@@ -80,10 +83,14 @@ function searchValuesFor(card, namesByNumber) {
   const relatedText = [japaneseName, ...effectValues].join('\n');
   const nameAliases = japaneseNameAliases.flatMap(([fragment, aliases]) =>
     relatedText.includes(fragment) ? aliases : []);
-  const names = [card.cardNumber, card.name, ko?.name, ja?.name, en?.name, ...nameAliases,
+  const names = [card.cardNumber, card.preview?.product, card.name, ko?.name, ja?.name, en?.name, ...nameAliases,
     ...(japaneseCardAliases.get(japaneseName) ?? []),
     ...(aliasesByCardNumber[card.cardNumber] ?? []), ...namesByNumber.get(card.cardNumber)];
   return [...new Set([...names.filter(Boolean).map(normalize), ...effectValues, ...displayedEffects])];
+}
+
+function cardIdentity(card) {
+  return card?.id ?? card?.preview?.id ?? '';
 }
 
 function cardTile(card) {
@@ -91,10 +98,12 @@ function cardTile(card) {
   const button = element('button', '', 'card');
   button.type = 'button';
   button.setAttribute('aria-haspopup', 'dialog');
-  button.dataset.cardId = card.id;
+  button.dataset.cardId = cardIdentity(card);
   button.append(artwork(card, true), translationText('strong', card.nameEntry),
     element('small', [card.cardNumber, card.rarityCode].filter(Boolean).join(' · ')));
   button.querySelector('small').translate = false;
+  const availability = previewLabel(card);
+  if (availability) button.append(element('small', availability, 'library-preview-label'));
   for (const [relation, label] of [['owned', '보유'], ['referenced', '참조']]) {
     const tags = card.tagRelations[relation];
     if (!tags.length) continue;
@@ -203,10 +212,21 @@ function renderActiveFilters() {
     });
     return [button];
   });
+  if (includePreviews.checked) {
+    const previewChip = element('button', '선공개 카드 포함 ×', 'filter-chip');
+    previewChip.type = 'button';
+    previewChip.setAttribute('aria-label', '선공개 카드 포함 해제');
+    previewChip.addEventListener('click', () => {
+      includePreviews.checked = false;
+      updateFilters(includePreviews);
+    });
+    buttons.push(previewChip);
+  }
   if (buttons.length) {
     const reset = element('button', '모두 초기화', 'filter-reset');
     reset.type = 'button';
     reset.addEventListener('click', () => {
+      includePreviews.checked = false;
       for (const control of filters) control.value = filterDefaults[control.name] ?? '';
       updateFilters();
     });
@@ -239,7 +259,8 @@ function render() {
   const selectedProductType = productType.value;
   const mainTags = matchingTagKeys(query);
   const filterTags = matchingTagKeys(tagSearch.value);
-  matches = cards.filter((card) => (!selection || card.cardTypeCode === selection) &&
+  matches = cards.filter((card) => (includePreviews.checked || !previewLabel(card).startsWith('선공개')) &&
+    (!selection || card.cardTypeCode === selection) &&
     (!selectedProduct || card.cardSets?.includes(selectedProduct)) &&
     (!selectedProductType || card.cardSets?.some((name) => productCatalog.get(name) === selectedProductType)) &&
     (!level || card.bloomLevelCode === level) &&
@@ -247,7 +268,7 @@ function render() {
     (!query || (mainTags && hasMatchingTag(card, mainTags)) ||
       (!query.startsWith('#') && card.searchValues.some((value) => value.includes(query)))));
   visibleCount = Math.min(matches.length, Math.max(pageSize, visibleCount));
-  saveBrowseState(filters, 1, filterDefaults);
+  saveBrowseState([...filters, { name: 'previews', value: includePreviews.checked ? '1' : '' }], 1, filterDefaults);
   renderActiveFilters();
   const summary = matches.length ? `카드 ${matches.length.toLocaleString('ko')}개` : '검색 결과가 없어요. 검색어나 필터를 바꿔 보세요.';
   const update = refreshing ? ' · 데이터 확인 중…' : loadError ? ' · 갱신 실패, 기존 데이터 표시 중' : '';
@@ -261,7 +282,7 @@ async function load() {
   refresh.disabled = true;
   render();
   try {
-    const { incoming, translations, tagCatalog: nextTagCatalog } = await loadCardData();
+    const { incoming, translations, tagCatalog: nextTagCatalog } = await loadLibraryCardData();
     localTranslations = translations;
     const namesByNumber = new Map();
     for (const { cardNumber, name } of incoming) {
@@ -297,6 +318,7 @@ async function load() {
       if (bloomLevel.selectedIndex === -1) bloomLevel.value = '';
     }
     search.disabled = false;
+    includePreviews.disabled = !cards.some((card) => card.preview);
     type.disabled = false;
     tagSearch.disabled = false;
     tagScope.disabled = false;
@@ -349,6 +371,7 @@ if (typeof IntersectionObserver === 'function') {
     filterPanel.focus({ preventScroll: true });
   });
 }
+includePreviews.addEventListener('change', () => updateFilters(includePreviews));
 loadMore.addEventListener('click', appendCards);
 refresh.addEventListener('click', load);
 bindTranslationToggle(() => {
@@ -359,7 +382,7 @@ bindTranslationToggle(() => {
   } else render();
 });
 dialog.addEventListener('close', () => {
-  const focusedId = String(openCard?.id ?? '');
+  const focusedId = String(cardIdentity(openCard));
   openCard = undefined;
   if (modeChangedInDialog) {
     modeChangedInDialog = false;

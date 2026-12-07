@@ -44,7 +44,7 @@ python scripts/export_events.py data/events.json
 
 상단 메뉴의 **대회 덱**에서 대회 결과를 검색하고 순위로 좁혀 볼 수 있습니다. `data/tournament-decks.json`은 [HOLOCARD META의 공개 Deck Log 데이터](https://github.com/holocardgame-meta/holocardgame-meta.github.io/blob/master/web/data/decklog_decks.json)에서 순위와 덱 코드가 있는 개인전·블록·트리오·예선 기록을 모은 수집본입니다. 각 덱에 원본 링크가 있으며, 최신 우승 기록은 페이지 하단의 홀로카 포털 일람에서도 확인할 수 있습니다.
 
-카드 라이브러리는 팬 위키에서 한국어 번역을 불러옵니다. 위키에 없는 카드 번호는 [공식 일본어 카드 목록](https://hololive-official-cardgame.com/cardlist/)에서 수집한 `data/official-cards.json`으로 보완하며, 상세 화면에 일본어 원문임을 표시합니다. 위키에서 같은 번호를 제공하면 위키 쪽 카드가 우선합니다.
+카드 라이브러리는 팬 위키에서 한국어 번역을 불러옵니다. 위키에 없는 인쇄판은 [공식 일본어 카드 목록](https://hololive-official-cardgame.com/cardlist/)에서 수집한 `data/official-cards.json`으로 보완하며, 상세 화면에 일본어 원문임을 표시합니다. 위키에 같은 인쇄판이 있으면 위키 데이터를 우선합니다.
 
 카드명과 효과는 `data/local-ko-translations.json`에 저장된 HOLOCA 자체 번역을 우선 표시합니다. 자체 번역이 없는 경우 팬 위키 번역과 원문으로 차례로 보완합니다. 자체 번역에는 기계 번역이 포함되며, 카드 상세의 **일본어 원문 보기**에서 번역과 원문을 비교할 수 있습니다. 브라우저는 저장된 번역 파일을 읽습니다.
 
@@ -57,3 +57,26 @@ node scripts/pending-translations.mjs /path/to/wiki-cards.json
 ```
 
 신규 카드뿐 아니라 기존 카드에서 수정된 문구도 출력됩니다. 이 결과를 추후 정기 확인 작업의 입력으로 사용하고, 새 번역은 확정 용어와 카드 규칙을 대조한 뒤 번역 파일에 추가합니다.
+
+### 덱빌더 선공개 카드 테스트
+
+로컬 서버에서 [덱빌더](http://127.0.0.1:8000/deck-builder.html)를 열고 **선공개 카드 포함**을 선택한 뒤 `Glory Echo` 또는 `hBP10-098`을 검색합니다. 카드를 추가하고 새로고침하면 덱에 수량과 선택한 인쇄판이 복원됩니다. 선공개 카드가 들어간 덱을 복사하면 연습용 표시가 포함됩니다.
+
+`data/card-previews.json`에는 2026년 12월 18일 발매 예정인 [グローリー・エコー](https://hololive-official-cardgame.com/products_detail/glory-echo/)의 공개분을 담았습니다. 일본어 효과와 이미지는 [선공개 카드 목록](https://hocg-preview.com/products/hbp10)에서 가져왔으며, 각 항목에 공식 공개 링크를 기록했습니다. 이미지를 보려면 인터넷 연결이 필요합니다.
+
+덱에 사용된 선공개 인쇄판 ID는 데이터 갱신 시 유지합니다. 공식 목록의 같은 세트·카드 번호·레어리티의 이미지 경로가 일치하면 해당 인쇄판을 연결합니다. 경로가 다르고 동일 인쇄판임이 별도로 확인되면 `preview.officialImageKey`에 공식 이미지 파일명을 기록할 수 있습니다. 확인 전에는 발매일 이후 **발매 · 공식 목록 대조 대기**를 표시합니다. 전환 테스트는 `node --test tests/*.test.mjs`로 실행합니다.
+
+### 선공개 카드 후보 수집
+
+`Collect card preview review candidates` 작업은 매일 한국 시간 09:17과 21:17에 선공개 목록의 카드와 수록 상품 링크를 자동으로 발견하고 공식 상품·공지를 함께 확인합니다. Actions에서 수동으로도 실행할 수 있습니다. 로컬에서는 다음 명령으로 같은 검토 파일을 생성합니다.
+
+```sh
+python3 scripts/collect_card_previews.py /tmp/holoca-preview-review
+```
+
+- `preview-candidates.json`에는 신규·변경 인쇄판의 전체 카드 데이터가 들어갑니다. 공식 공개 링크에서 카드 번호, 인쇄판, 효과를 확인한 뒤 해당 `preview.id`로 `data/card-previews.json`에 추가하거나 갱신합니다.
+- `pending-translations.json`에는 사전에 없는 카드명과 효과 원문이 들어갑니다. 확인한 한국어 번역을 원문 키로 `data/local-ko-translations.json`에 추가합니다.
+
+- `official-release-leads.json`에는 공식 부스터 상품과 PR·배포 관련 공지가 들어갑니다. 공개 카드 상세가 없으면 공지만 남깁니다. 배포일과 발매일은 공식 근거가 확인된 카드에 기록합니다.
+
+예약 작업은 위 파일을 Actions의 `card-preview-review` 아티팩트로 올립니다. 검수한 데이터 변경이 기본 브랜치에 반영되면 기존 Pages 작업이 배포합니다. 수집 중 오류가 발생하거나 현재 목록에 있는 상품에서 기존 승인 인쇄판이 누락되면 작업을 실패 처리합니다. 승인 데이터는 저장소 파일에서 읽으며, 수집 결과는 지정한 출력 디렉터리에 기록합니다. 새 상품도 정보 출처에 링크가 추가되면 수집됩니다. 공식 공지에 이미지나 영상만 있는 카드는 공지에서 원본을 확인해 등록합니다.

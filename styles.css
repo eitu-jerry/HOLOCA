@@ -1191,3 +1191,18 @@ input::placeholder { color: var(--muted); opacity: 1; }
 .builder-page .builder-kind-token[data-tone="buzz"] { color: #f3a967; }
 .builder-page .builder-kind-token[data-tone="limited"] { color: #ff8795; }
 .builder-page #deck-check[data-complete="true"] { color: #96d9b8; }
+
+.builder-preview-filter,
+.library-preview-filter {
+  display: flex;
+  align-items: center;
+  gap: .45rem;
+  margin: .65rem 0;
+  width: fit-content;
+}
+
+.builder-preview-filter input,
+.library-preview-filter input { width: auto; }
+.library-preview-label,
+.builder-preview-label,
+.builder-tile-info .builder-preview-label { font-weight: 650; }

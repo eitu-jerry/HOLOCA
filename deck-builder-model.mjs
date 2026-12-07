@@ -75,10 +75,16 @@ export function deckIssues(deck, expectedGroups, unlimitedCopies = new Set()) {
   return report;
 }
 
-export function deckText(deck) {
-  return [deck.name || '새 덱', ...groups.map(([key, label]) => [
+export function deckText(deck, previewIssues = new Map()) {
+  const labels = [...previewIssues.values()].flatMap((entries) => [...entries]);
+  const notice = labels.some((label) => label.startsWith('선공개')) ? '선공개 카드 포함 · 연습용'
+    : labels.length ? '공식 목록 대조 대기 카드 포함' : '';
+  return [deck.name || '새 덱', ...(notice ? [notice] : []), ...groups.map(([key, label]) => [
     `[${label} ${groupTotal(deck[key])}장]`,
     ...Object.entries(deck[key]).sort(([a], [b]) => a.localeCompare(b, 'en', { numeric: true }))
-      .map(([number, count]) => `${number} ×${count}`),
+      .map(([number, count]) => {
+        const labels = previewIssues.get(number);
+        return `${number} ×${count}${labels?.size ? ` (${[...labels].join(', ')})` : ''}`;
+      }),
   ].join('\n'))].join('\n\n');
 }

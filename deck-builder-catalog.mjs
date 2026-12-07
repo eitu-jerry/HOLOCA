@@ -1,5 +1,6 @@
-import { loadCardData, loadLocalTranslations, translatedField } from './card-data.mjs?v=card-printings';
+import { loadCardData, loadLocalTranslations, translatedField } from './card-data.mjs?v=printing-audit';
 import { buildTagCatalog } from './card-tags.mjs';
+import { mergeCardPreviews } from './card-previews.mjs';
 import { groups } from './deck-view.mjs?v=type-review';
 import { cardGroup } from './deck-builder-model.mjs';
 import { extraDebutNumbers } from './data/extra-debut-cards.mjs';
@@ -82,21 +83,23 @@ export function hasUnlimitedCopies(card) {
   return extraLines.some((line) => line?.includes(extra));
 }
 
-export function prepareCards(snapshot, live = []) {
+export function prepareCards(snapshot, live = [], previews = [], translations = {}) {
   const liveNumbers = new Set(live.map(({ cardNumber }) => cardNumber));
-  return [...live, ...snapshot.filter(({ cardNumber }) => !liveNumbers.has(cardNumber))]
+  return mergeCardPreviews([...live, ...snapshot.filter(({ cardNumber }) => !liveNumbers.has(cardNumber))], previews)
     .flatMap((card) => {
       const group = cardGroup(card.cardTypeCode) ?? card.group;
       if (!group) return [];
       const { ja, en, ko } = card.translations;
-      const japanese = searchKey(ja?.name || card.name);
+      const nameEntry = card.nameEntry ?? translatedField(translations, ko?.name, ja?.name);
+      const name = card.name ?? nameEntry.text ?? nameEntry;
+      const japanese = searchKey(ja?.name || name);
       const aliases = nameAliases.flatMap(([name, values]) => japanese.includes(name) ? values : []);
-      const searchValues = [card.name, card.cardNumber, ja?.name, en?.name, ko?.name,
+      const searchValues = [name, card.preview?.product, card.cardNumber, ja?.name, en?.name, ko?.name,
         cheerNames.get(ja?.name), ...aliases, ...(aliasesByJapaneseCardName[ja?.name] ?? []),
         ...(aliasesByCardNumber[card.cardNumber] ?? [])].filter(Boolean).map(searchKey);
       const colorCodes = (card.colorCodes ?? []).flatMap((color) => color.split('_'));
       const cheerColor = cheerColors.get(ja?.name);
       if (!colorCodes.length && cheerColor) colorCodes.push(cheerColor);
-      return [{ ...card, group, searchValues, colorCodes, unlimitedCopies: hasUnlimitedCopies(card) }];
+      return [{ ...card, name, nameEntry, image: card.image ?? card.imageUrl, group, searchValues, colorCodes, unlimitedCopies: hasUnlimitedCopies(card) }];
     }).sort((a, b) => a.cardNumber.localeCompare(b.cardNumber, 'en', { numeric: true }));
 }

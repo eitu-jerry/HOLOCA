@@ -1,3 +1,4 @@
+import { previewLabel } from './card-previews.mjs';
 import { translatedField } from './card-data.mjs?v=effect-colors';
 import { tagHighlightPattern } from './card-tags.mjs';
 import { translationEnabled } from './translation-view.mjs';
@@ -519,6 +520,15 @@ export function showCard(dialog, card, translations, tagCatalog) {
   metadata.append(number);
   if (classification) metadata.append(' · ', classification);
   meta.append(metadata);
+  const availability = previewLabel(card);
+  if (availability) meta.append(element('p', availability, 'source-note'));
+  if (card.preview?.dataSourceUrl && !card.officialPrinting) {
+    const source = element('a', '선공개 데이터 출처');
+    source.href = card.preview.dataSourceUrl;
+    source.target = '_blank';
+    source.rel = 'noopener noreferrer';
+    meta.append(source);
+  }
   const sections = cardSections(card, translations, { original: originalOnly, includeQa: false });
   const questions = qaSections(card, translations, originalOnly);
   const tagPattern = tagHighlightPattern(tagCatalog);
@@ -534,7 +544,14 @@ export function showCard(dialog, card, translations, tagCatalog) {
   link.href = `${official}/cardlist/?id=${encodeURIComponent(card.id)}`;
   link.target = '_blank';
   link.rel = 'noopener noreferrer';
-  effects.append(link);
+  if (card.id) effects.append(link);
+  if (card.preview?.sourceUrl) {
+    const reveal = element('a', '공식 선공개 출처');
+    reveal.href = card.preview.sourceUrl;
+    reveal.target = '_blank';
+    reveal.rel = 'noopener noreferrer';
+    effects.append(reveal);
+  }
   clearCardDetailPresentation(dialog);
   const image = showDetailArtwork(dialog, card, title.textContent, originalOnly);
   const content = dialog.querySelector('#detail-content');

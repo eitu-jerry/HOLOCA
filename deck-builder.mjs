@@ -1,9 +1,10 @@
 import { artwork, clearCardDetailPresentation, showCard, translationText, types } from './card-dialog.mjs?v=effect-color-priority';
 import { printingKey } from './card-printing.mjs';
+import { builderPrintingKey, previewDeckIssues, previewLabel, savedPreviewLabel } from './card-previews.mjs';
 import { bindCardModal } from './card-modal.mjs';
 import { element, groups } from './deck-view.mjs?v=type-review';
-import { loadBuilderCardData, loadSnapshot, prepareCards, readJson, searchKey } from './deck-builder-catalog.mjs?v=deck-freshness';
-import { changeQuantity, createDeck, deckIssues, deckPrintings, deckText, groupTotal } from './deck-builder-model.mjs?v=card-printings';
+import { loadBuilderCardData, loadSnapshot, prepareCards, readJson, searchKey } from './deck-builder-catalog.mjs?v=printing-audit';
+import { changeQuantity, createDeck, deckIssues, deckPrintings, deckText, groupTotal } from './deck-builder-model.mjs?v=card-previews';
 
 const byId = (id) => document.getElementById(id);
 const storagePrefix = 'holoca.builder.deck.v1.';
@@ -17,6 +18,7 @@ const nameInput = byId('builder-name');
 const search = byId('builder-search');
 const type = byId('builder-type');
 const color = byId('builder-color');
+const includePreviews = byId('builder-include-previews');
 const workspace = byId('builder-workspace');
 const deckTab = workspace.querySelector('.builder-switch [data-pane="deck"]');
 const desktop = matchMedia('(min-width: 46.001rem)');
@@ -160,7 +162,7 @@ function replaceCardPreviews(container, ...children) {
 function openCard(card, opener) {
   openModal(() => {
     opener.focus({ preventScroll: true });
-    if (card.id) {
+    if (card.id || card.preview) {
       showCard(dialog, card, cardDetails.translations, cardDetails.tagCatalog);
       return;
     }
@@ -256,10 +258,14 @@ function cardKind(card, group, unlimited = card?.unlimitedCopies) {
   return kind;
 }
 
+function findDeckCard(number, printing) {
+  return printing ? cardsByPrinting.get(number)?.get(printing) : cardsByNumber.get(number);
+}
+
 function deckRow(group, number, printing, count, issue) {
   const item = element('li', '', 'builder-line');
   const representative = cardsByNumber.get(number);
-  const card = printing ? cardsByPrinting.get(number)?.get(printing) : representative;
+  const card = findDeckCard(number, printing);
   const label = representative?.name || number;
   const details = element('div', '', 'builder-line-details');
   if (card) {
@@ -274,6 +280,8 @@ function deckRow(group, number, printing, count, issue) {
     details.append(element('small', [number, rarity].filter(Boolean).join(' · ')));
   }
   details.append(cardKind(card ?? representative, group, unlimitedCopies.has(number)));
+  const availability = savedPreviewLabel(card, printing);
+  if (availability) details.append(element('small', availability, 'builder-preview-label'));
   if (issue) details.append(element('small', issue, 'builder-line-error'));
   const controls = element('div', '', 'builder-qty');
   const qty = element('span', String(count));
@@ -339,6 +347,12 @@ function renderDeck() {
   const status = byId('deck-check');
   status.textContent = report.complete ? '기본 구성 충족' : '수량 또는 카드 구성을 확인하세요.';
   status.dataset.complete = String(report.complete);
+  const previewIssues = previewDeckIssues(deck, findDeckCard);
+  const labels = [...previewIssues.values()].flatMap((entries) => [...entries]);
+  const previewStatus = byId('deck-preview-status');
+  previewStatus.hidden = !labels.length;
+  previewStatus.textContent = labels.some((label) => label.startsWith('선공개'))
+    ? '선공개 카드가 포함된 연습용 덱입니다.' : '공식 목록 대조 대기 카드가 포함되어 있습니다.';
   byId('copy-deck').disabled = !groups.some(([key]) => groupTotal(deck[key]));
 }
 
@@ -358,7 +372,9 @@ function cardTile(card) {
   item.append(cardPreview(card, `${card.name} ${card.cardNumber} 상세`));
   const info = element('div', '', 'builder-tile-info');
   info.append(name, meta, cardKind(card, card.group));
-  const printing = printingKey(card.image ?? card.imageUrl);
+  const availability = previewLabel(card);
+  if (availability) info.append(element('small', availability, 'builder-preview-label'));
+  const printing = builderPrintingKey(card);
   const add = button(addLabel(printingCount(card.group, card.cardNumber, printing)), 'builder-add',
     () => setQuantity(card.group, card.cardNumber, 1, printing),
     `${card.name} ${meta.textContent} 추가`);
@@ -379,6 +395,7 @@ function renderCatalog(limit = pageSize) {
   const query = searchKey(search.value);
   const selection = type.value;
   matches = cards.filter((card) => {
+    if (!includePreviews.checked && previewLabel(card).startsWith('선공개')) return false;
     const typeMatches = !selection || selection === card.group ||
       (selection === 'character' && ['character', 'buzzCharacter'].includes(card.cardTypeCode)) ||
       (selection === 'support' && card.group === 'main_deck' && card.cardTypeCode?.startsWith('support'));
@@ -394,20 +411,22 @@ function renderCatalog(limit = pageSize) {
   more.hidden = visibleCount >= matches.length;
 }
 
-function useCatalog(snapshot, live) {
-  cardDetails = live ?? snapshot;
-  cards = prepareCards(snapshot?.incoming ?? [], live?.incoming);
+function useCatalog(snapshot, live, previews) {
+  cardDetails = live ?? snapshot ?? { translations: {}, tagCatalog: new Map() };
+  cards = prepareCards(snapshot?.incoming ?? [], live?.incoming, previews, cardDetails.translations);
   cardsByNumber = new Map();
   cardsByPrinting = new Map();
   cardGroups = new Map();
   unlimitedCopies = new Set();
   for (const card of cards) {
     if (!cardsByNumber.has(card.cardNumber)) cardsByNumber.set(card.cardNumber, card);
-    const printing = printingKey(card.image ?? card.imageUrl);
+    const printing = builderPrintingKey(card);
     if (printing) {
       if (!cardsByPrinting.has(card.cardNumber)) cardsByPrinting.set(card.cardNumber, new Map());
       const variants = cardsByPrinting.get(card.cardNumber);
       if (!variants.has(printing)) variants.set(printing, card);
+      const imageKey = printingKey(card.image ?? card.imageUrl);
+      if (card.officialPrinting && imageKey && !variants.has(imageKey)) variants.set(imageKey, card);
     }
     cardGroups.set(card.cardNumber, card.group);
     if (card.unlimitedCopies) unlimitedCopies.add(card.cardNumber);
@@ -415,6 +434,7 @@ function useCatalog(snapshot, live) {
   const focused = document.activeElement;
   const previous = focused.closest('.builder-tile')?.querySelector('.builder-add')?.dataset;
   search.disabled = type.disabled = color.disabled = false;
+  includePreviews.disabled = !previews.length;
   snapshotOnly = !live;
   catalogUnavailable = false;
   renderCatalog(Math.max(pageSize, visibleCount));
@@ -430,11 +450,17 @@ function useCatalog(snapshot, live) {
 
 async function loadCatalog() {
   const liveResult = loadBuilderCardData().catch(() => null);
-  const snapshot = await loadSnapshot(tournamentData).catch(() => null);
-  if (snapshot) useCatalog(snapshot);
+  const [snapshot, previews] = await Promise.all([
+    loadSnapshot(tournamentData).catch(() => null),
+    readJson('./data/card-previews.json', { cache: 'no-cache' }).catch((error) => {
+      console.warn('선공개 카드 목록 로드 실패', error);
+      return [];
+    }),
+  ]);
+  if (snapshot || previews.length) useCatalog(snapshot, null, previews);
   const live = await liveResult;
-  if (live) useCatalog(snapshot, live);
-  else if (!snapshot) {
+  if (live) useCatalog(snapshot, live, previews);
+  else if (!snapshot && !previews.length) {
     catalogUnavailable = true;
     renderCatalog();
   }
@@ -504,13 +530,14 @@ nameInput.addEventListener('input', () => {
 search.addEventListener('input', () => renderCatalog());
 type.addEventListener('change', () => renderCatalog());
 color.addEventListener('change', () => renderCatalog());
+includePreviews.addEventListener('change', () => renderCatalog());
 more.addEventListener('click', () => {
   const first = byId('builder-cards').children.length;
   appendMatches();
   byId('builder-cards').children[first]?.querySelector('button')?.focus();
 });
 byId('copy-deck').addEventListener('click', async () => {
-  const text = deckText(deck);
+  const text = deckText(deck, previewDeckIssues(deck, findDeckCard));
   const status = byId('copy-status');
   try {
     await navigator.clipboard.writeText(text);

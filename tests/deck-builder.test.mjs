@@ -125,3 +125,41 @@ test('includes missing official printings in the deck catalog', async (t) => {
   assert.equal(incoming.filter((card) => card.rarityCode === 'OSR').length, 1);
   assert.equal(incoming.filter((card) => card.rarityCode === 'OUR').length, 1);
 });
+
+test('library supplements an official promo even when the wiki has its normal printing', async (t) => {
+  const { loadLibraryCardData } = await import('../card-data.mjs');
+  const official = JSON.parse(readFileSync(new URL('../data/official-cards.json', import.meta.url)));
+  const promo = official.find((card) => card.id === '2715');
+  assert.equal(promo?.cardNumber, 'hBP08-079');
+  assert.deepEqual(promo.cardSets, ['PRカード']);
+  const base = {
+    ...promo, id: '2282', rarityCode: 'C', imageUrl: promo.imageUrl.replace('/hPR/', '/hBP08/').replace('_P.png', '_C.png'),
+  };
+  t.mock.method(globalThis, 'fetch', async (path) => ({
+    ok: true,
+    json: async () => path.startsWith('https:') ? [base]
+      : path.endsWith('official-cards.json') ? [base, promo] : path.endsWith('card-previews.json') ? [] : {},
+  }));
+  const { incoming } = await loadLibraryCardData();
+  assert.deepEqual(incoming.map((card) => card.rarityCode), ['C', 'P']);
+  assert.match(incoming[1].image, /hBP08-079_P\.png$/);
+});
+
+test('library and builder preserve distinct official reprints with the same image filename', async (t) => {
+  const { loadLibraryCardData } = await import('../card-data.mjs');
+  const { prepareCards } = await import('../deck-builder-catalog.mjs');
+  const { builderPrintingKey } = await import('../card-previews.mjs');
+  const official = JSON.parse(readFileSync(new URL('../data/official-cards.json', import.meta.url)));
+  const reprint = official.find((card) => card.id === '3007');
+  assert.ok(reprint);
+  const base = { ...reprint, id: '1656', printingVariantKey: undefined, imageUrl: reprint.imageUrl.replace('/hCO03/', '/hBP06/') };
+  t.mock.method(globalThis, 'fetch', async (path) => ({
+    ok: true, json: async () => path.startsWith('https:') ? [base]
+      : path.endsWith('official-cards.json') ? [reprint] : path.endsWith('card-previews.json') ? [] : {},
+  }));
+  const { incoming } = await loadLibraryCardData();
+  assert.equal(incoming.length, 2);
+  const cards = prepareCards([], incoming);
+  assert.equal(builderPrintingKey(cards[0]), 'hBP06-059_SR.png');
+  assert.notEqual(builderPrintingKey(cards[0]), builderPrintingKey(cards[1]));
+});
