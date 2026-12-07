@@ -73,7 +73,7 @@ function render() {
 
 async function load() {
   try {
-    const response = await fetch('./data/tournament-decks.json');
+    const response = await fetch('./data/tournament-decks.json', { cache: 'no-cache' });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const data = await response.json();
     decks = data.decks.map((deck) => ({

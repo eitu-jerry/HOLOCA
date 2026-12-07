@@ -56,8 +56,8 @@ async function openDeckCard(button, number, name, imageUrl) {
   }
 }
 
-async function readJson(path) {
-  const response = await fetch(path);
+async function readJson(path, options) {
+  const response = await fetch(path, options);
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
   return response.json();
 }
@@ -142,7 +142,7 @@ async function load() {
   }
   try {
     const [data, images, translations] = await Promise.all([
-      readJson('./data/tournament-decks.json'),
+      readJson('./data/tournament-decks.json', { cache: 'no-cache' }),
       readJson('./data/deck-card-images.json').catch(() => ({})),
       loadLocalTranslations(),
     ]);

@@ -2,7 +2,7 @@ import { artwork, clearCardDetailPresentation, showCard, translationText, types 
 import { printingKey } from './card-printing.mjs';
 import { bindCardModal } from './card-modal.mjs';
 import { element, groups } from './deck-view.mjs?v=type-review';
-import { loadBuilderCardData, loadSnapshot, prepareCards, readJson, searchKey } from './deck-builder-catalog.mjs?v=card-printings';
+import { loadBuilderCardData, loadSnapshot, prepareCards, readJson, searchKey } from './deck-builder-catalog.mjs?v=deck-freshness';
 import { changeQuantity, createDeck, deckIssues, deckPrintings, deckText, groupTotal } from './deck-builder-model.mjs?v=card-printings';
 
 const byId = (id) => document.getElementById(id);
@@ -25,7 +25,7 @@ const deckPanel = byId('builder-deck');
 const dialog = byId('detail');
 const openModal = bindCardModal(dialog);
 const more = byId('builder-more');
-const tournamentData = readJson('./data/tournament-decks.json');
+const tournamentData = readJson('./data/tournament-decks.json', { cache: 'no-cache' });
 const foilObserver = typeof IntersectionObserver === 'function' ? new IntersectionObserver((entries) => {
   for (const { target, intersectionRatio } of entries) {
     target.toggleAttribute('data-foil-visible', intersectionRatio >= .15);

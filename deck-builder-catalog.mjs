@@ -8,8 +8,8 @@ import {
   aliasesByCardNumber, aliasesByJapaneseCardName, aliasesByJapaneseNameFragment,
 } from './search-aliases.mjs?v=ririka-kaela-names';
 
-export async function readJson(path) {
-  const response = await fetch(path);
+export async function readJson(path, options) {
+  const response = await fetch(path, options);
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
   return response.json();
 }
