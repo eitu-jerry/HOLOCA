@@ -83,7 +83,8 @@ def portal_records(known, since):
     raw, _ = download(f"{PORTAL}/tournaments/")
     index = unescape(raw.decode())
     events = re.findall(
-        rf'href="{PORTAL}/tournaments/(\d+)/"[^>]*>\s*<strong>[^<]+</strong>\s*<small>\s*(\d+)年(\d+)月(\d+)日',
+        rf'href="{PORTAL}/tournaments/(\d+)/"[^>]*>(?:(?!</a>).)*?'
+        r'<small>\s*(\d+)年(\d+)月(\d+)日',
         index, re.S,
     )
     if not events:
