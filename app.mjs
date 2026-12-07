@@ -25,6 +25,11 @@ const status = byId('status');
 const activeFilters = byId('active-filters');
 const dialog = byId('detail');
 const openModal = bindCardModal(dialog);
+const detailContent = byId('detail-content');
+const detailPosition = byId('detail-position');
+const detailNavigation = detailPosition.parentElement;
+const detailPrevious = byId('detail-previous');
+const detailNext = byId('detail-next');
 const cardList = byId('cards');
 const loadMore = byId('load-more');
 let cards = [];
@@ -44,6 +49,10 @@ if (scope === 'owned' || scope === 'referenced') tagScope.value = scope;
 let refreshing = false;
 let loadError = false;
 let openCard;
+let detailScrollAnchor = 0;
+let detailBrowse;
+let artworkPointer;
+let suppressArtworkClick = false;
 let modeChangedInDialog = false;
 
 function element(tag, content, className) {
@@ -111,13 +120,40 @@ function cardTile(card) {
     row.append(...tags.map((key) => element('span', `#${tagLabel(tagCatalog.get(key))}`)));
     button.append(row);
   }
-  button.addEventListener('click', () => openModal(() => {
-    button.focus({ preventScroll: true });
-    openCard = card;
-    showCard(dialog, card, localTranslations, tagCatalog);
-  }));
+  button.addEventListener('click', () => {
+    const browse = { results: matches, index: matches.indexOf(card), opener: button };
+    if (browse.index < 0) return;
+    openModal(() => {
+      detailBrowse = browse;
+      browse.opener.focus({ preventScroll: true });
+      renderDetailCard();
+    });
+  });
   item.append(button);
   return item;
+}
+
+function renderDetailCard() {
+  const { results, index } = detailBrowse;
+  openCard = results[index];
+  detailNavigation.hidden = results.length < 2;
+  dialog.classList.remove('is-tucked');
+  detailScrollAnchor = 0;
+  detailPosition.textContent = `${(index + 1).toLocaleString('ko')} / ${results.length.toLocaleString('ko')}`;
+  detailPrevious.setAttribute('aria-disabled', String(index === 0));
+  detailNext.setAttribute('aria-disabled', String(index === results.length - 1));
+  showCard(dialog, openCard, localTranslations, tagCatalog);
+  detailContent.scrollTop = 0;
+}
+
+function moveDetailCard(direction) {
+  if (!dialog.open || !detailBrowse) return;
+  const nextIndex = detailBrowse.index + direction;
+  if (nextIndex < 0 || nextIndex >= detailBrowse.results.length) return;
+  const focusWasInContent = detailContent.contains(document.activeElement);
+  detailBrowse.index = nextIndex;
+  renderDetailCard();
+  if (focusWasInContent) (direction < 0 ? detailPrevious : detailNext).focus();
 }
 
 function tagLabel(tag) {
@@ -374,6 +410,48 @@ if (typeof IntersectionObserver === 'function') {
 includePreviews.addEventListener('change', () => updateFilters(includePreviews));
 loadMore.addEventListener('click', appendCards);
 refresh.addEventListener('click', load);
+detailPrevious.addEventListener('click', () => moveDetailCard(-1));
+detailNext.addEventListener('click', () => moveDetailCard(1));
+dialog.addEventListener('keydown', (event) => {
+  if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
+      event.target.closest('input, textarea, select, [contenteditable]')) return;
+  if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+  event.preventDefault();
+  moveDetailCard(event.key === 'ArrowLeft' ? -1 : 1);
+});
+detailContent.addEventListener('scroll', () => {
+  if (!dialog.open) return;
+  const scrollTop = Math.max(0, Math.min(detailContent.scrollTop, detailContent.scrollHeight - detailContent.clientHeight));
+  const tucked = dialog.classList.contains('is-tucked');
+  detailScrollAnchor = tucked ? Math.max(detailScrollAnchor, scrollTop) : Math.min(detailScrollAnchor, scrollTop);
+  const delta = scrollTop - detailScrollAnchor;
+  if (tucked ? (scrollTop === 0 || delta <= -18) : delta >= 18) {
+    dialog.classList.toggle('is-tucked', !tucked);
+    detailScrollAnchor = scrollTop;
+  }
+}, { passive: true });
+detailContent.addEventListener('pointerdown', (event) => {
+  suppressArtworkClick = false;
+  if (!event.isPrimary || event.pointerType !== 'touch' ||
+      !event.target.closest('.detail-art-toggle, .art')) return;
+  artworkPointer = { id: event.pointerId, x: event.clientX, y: event.clientY };
+});
+detailContent.addEventListener('pointercancel', () => { artworkPointer = undefined; });
+detailContent.addEventListener('pointerup', (event) => {
+  if (event.pointerId !== artworkPointer?.id) return;
+  const dx = event.clientX - artworkPointer.x;
+  const dy = event.clientY - artworkPointer.y;
+  artworkPointer = undefined;
+  if (Math.abs(dx) < 45 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+  suppressArtworkClick = true;
+  moveDetailCard(dx < 0 ? 1 : -1);
+});
+detailContent.addEventListener('click', (event) => {
+  if (!suppressArtworkClick || event.detail === 0) return;
+  suppressArtworkClick = false;
+  event.stopPropagation();
+  event.preventDefault();
+}, { capture: true });
 bindTranslationToggle(() => {
   renderTagOptions();
   if (dialog.open && openCard) {
@@ -382,7 +460,10 @@ bindTranslationToggle(() => {
   } else render();
 });
 dialog.addEventListener('close', () => {
-  const focusedId = String(cardIdentity(openCard));
+  const focusedId = detailBrowse?.opener.dataset.cardId;
+  detailBrowse = undefined;
+  artworkPointer = undefined;
+  suppressArtworkClick = false;
   openCard = undefined;
   if (modeChangedInDialog) {
     modeChangedInDialog = false;
