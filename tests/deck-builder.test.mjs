@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { hasUnlimitedCopies } from '../deck-builder-catalog.mjs';
-import { cardGroup, changeQuantity, createDeck, deckIssues, deckText } from '../deck-builder-model.mjs';
+import { analyzeMainDeck, cardGroup, changeQuantity, createDeck, deckIssues, deckText, orderedDeckNumbers } from '../deck-builder-model.mjs';
 
 const data = JSON.parse(readFileSync(new URL('../data/tournament-decks.json', import.meta.url)));
 const deck = (source) => createDeck('test', source);
@@ -162,4 +162,42 @@ test('library and builder preserve distinct official reprints with the same imag
   const cards = prepareCards([], incoming);
   assert.equal(builderPrintingKey(cards[0]), 'hBP06-059_SR.png');
   assert.notEqual(builderPrintingKey(cards[0]), builderPrintingKey(cards[1]));
+});
+
+test('analyzes main deck copies by type and Bloom stage, including unidentified cards', () => {
+  const draft = deck();
+  draft.oshi_cards = { oshi: 1 };
+  draft.cheer_deck = { cheer: 20 };
+  draft.main_deck = { debut: 8, buzz: 3, support: 4, unknown: 2, unstaged: 1 };
+  const cards = new Map([
+    ['debut', { cardTypeCode: 'character', bloomLevelCode: 'debut' }],
+    ['buzz', { cardTypeCode: 'buzzCharacter', bloomLevelCode: 'first' }],
+    ['support', { cardTypeCode: 'supportTool' }],
+    ['unstaged', { cardTypeCode: 'character' }],
+  ]);
+  assert.deepEqual(analyzeMainDeck(draft, cards), {
+    total: 18, holomem: 12, support: 4, unknown: 2,
+    bloom: { debut: 8, first: 3, second: 0, spot: 0, unknown: 1 },
+  });
+  assert.equal(analyzeMainDeck(deck(), cards).total, 0);
+});
+
+test('orders Holomem by Bloom stage and support with LIMITED last, then by card number', () => {
+  const draft = deck();
+  const cards = new Map([
+    ['h-1', { cardTypeCode: 'supportEventLimited' }],
+    ['h-2', { cardTypeCode: 'character', bloomLevelCode: 'second' }],
+    ['h-3', { cardTypeCode: 'character', bloomLevelCode: 'spot' }],
+    ['h-4', { cardTypeCode: 'supportTool' }],
+    ['h-5', { cardTypeCode: 'buzzCharacter', bloomLevelCode: 'first' }],
+    ['h-10', { cardTypeCode: 'character', bloomLevelCode: 'debut' }],
+    ['h-8', { cardTypeCode: 'character', bloomLevelCode: 'debut' }],
+    ['h-11', { cardTypeCode: 'character' }],
+    ['h-12', { cardTypeCode: 'supportStaffLimited' }],
+  ]);
+  draft.main_deck = Object.fromEntries([...cards.keys(), 'h-0'].map((number) => [number, 1]));
+  assert.deepEqual(orderedDeckNumbers(draft, 'main_deck', cards), [
+    'h-8', 'h-10', 'h-5', 'h-2', 'h-3', 'h-11', 'h-4', 'h-1', 'h-12', 'h-0',
+  ]);
+  assert.deepEqual(orderedDeckNumbers(draft, 'oshi_cards', cards), []);
 });

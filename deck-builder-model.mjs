@@ -56,6 +56,54 @@ export function groupTotal(cards) {
   return Object.values(cards).reduce((sum, count) => sum + count, 0);
 }
 
+function mainDeckType(card) {
+  const type = card?.cardTypeCode;
+  if (type === 'character' || type === 'buzzCharacter') return 'holomem';
+  if (cardGroup(type) === 'main_deck') return 'support';
+  return 'unknown';
+}
+
+const mainDeckTypeOrder = { holomem: 0, support: 1, unknown: 2 };
+const bloomOrder = { debut: 0, first: 1, second: 2, spot: 3 };
+
+function mainDeckSubgroup(card, type) {
+  if (type === 'holomem') return bloomOrder[card.bloomLevelCode] ?? 4;
+  if (type === 'support') return Number(card.cardTypeCode.endsWith('Limited'));
+  return 0;
+}
+
+export function orderedDeckNumbers(deck, group, cardsByNumber) {
+  const numbers = Object.keys(deck[group]).sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
+  if (group === 'main_deck') {
+    numbers.sort((a, b) => {
+      const first = cardsByNumber.get(a);
+      const second = cardsByNumber.get(b);
+      const firstType = mainDeckType(first);
+      const secondType = mainDeckType(second);
+      return mainDeckTypeOrder[firstType] - mainDeckTypeOrder[secondType] ||
+        mainDeckSubgroup(first, firstType) - mainDeckSubgroup(second, secondType);
+    });
+  }
+  return numbers;
+}
+
+export function analyzeMainDeck(deck, cardsByNumber) {
+  const analysis = {
+    total: groupTotal(deck.main_deck), holomem: 0, support: 0, unknown: 0,
+    bloom: { debut: 0, first: 0, second: 0, spot: 0, unknown: 0 },
+  };
+  for (const [number, count] of Object.entries(deck.main_deck)) {
+    const card = cardsByNumber.get(number);
+    const type = mainDeckType(card);
+    analysis[type] += count;
+    if (type === 'holomem') {
+      const stage = Object.hasOwn(analysis.bloom, card.bloomLevelCode) ? card.bloomLevelCode : 'unknown';
+      analysis.bloom[stage] += count;
+    }
+  }
+  return analysis;
+}
+
 export function deckIssues(deck, expectedGroups, unlimitedCopies = new Set()) {
   const report = { groups: {}, cards: {}, complete: true };
   for (const [key, , expected] of groups) {

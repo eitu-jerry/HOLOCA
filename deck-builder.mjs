@@ -1,10 +1,10 @@
 import { artwork, clearCardDetailPresentation, showCard, translationText, types } from './card-dialog.mjs?v=effect-color-priority';
 import { printingKey } from './card-printing.mjs';
-import { builderPrintingKey, previewDeckIssues, previewLabel, savedPreviewLabel } from './card-previews.mjs';
+import { builderPrintingKey, previewDeckIssues, previewLabel } from './card-previews.mjs';
 import { bindCardModal } from './card-modal.mjs';
 import { element, groups } from './deck-view.mjs?v=type-review';
 import { loadBuilderCardData, loadSnapshot, prepareCards, readJson, searchKey } from './deck-builder-catalog.mjs?v=printing-audit';
-import { changeQuantity, createDeck, deckIssues, deckPrintings, deckText, groupTotal } from './deck-builder-model.mjs?v=card-previews';
+import { analyzeMainDeck, changeQuantity, createDeck, deckIssues, deckPrintings, deckText, groupTotal, orderedDeckNumbers } from './deck-builder-model.mjs?v=deck-stage-sort';
 
 const byId = (id) => document.getElementById(id);
 const storagePrefix = 'holoca.builder.deck.v1.';
@@ -21,11 +21,14 @@ const color = byId('builder-color');
 const includePreviews = byId('builder-include-previews');
 const workspace = byId('builder-workspace');
 const deckTab = workspace.querySelector('.builder-switch [data-pane="deck"]');
-const desktop = matchMedia('(min-width: 46.001rem)');
 const layoutButtons = workspace.querySelectorAll('.builder-layout-actions button');
-const deckPanel = byId('builder-deck');
+const results = byId('builder-cards');
+const catalogScroll = byId('builder-catalog-scroll');
+const viewButtons = workspace.querySelectorAll('.builder-view-switch button');
 const dialog = byId('detail');
 const openModal = bindCardModal(dialog);
+const analyzeButton = byId('builder-analyze');
+const analysisDialog = byId('deck-analysis');
 const more = byId('builder-more');
 const tournamentData = readJson('./data/tournament-decks.json', { cache: 'no-cache' });
 const foilObserver = typeof IntersectionObserver === 'function' ? new IntersectionObserver((entries) => {
@@ -142,8 +145,8 @@ function button(text, classes, action, label) {
   return control;
 }
 
-function cardPreview(card, label, classes = 'builder-art-button') {
-  const preview = button('', classes, () => openCard(card, preview), label);
+function cardPreview(card, label, remove) {
+  const preview = button('', 'builder-art-button', () => openCard(card, preview, remove), label);
   const rarity = card.rarityCode?.trim().toUpperCase() ?? '';
   preview.setAttribute('aria-haspopup', 'dialog');
   preview.dataset.rarity = rarity;
@@ -159,32 +162,38 @@ function replaceCardPreviews(container, ...children) {
   container.replaceChildren(...children);
 }
 
-function openCard(card, opener) {
+function openCard(card, opener, remove) {
   openModal(() => {
     opener.focus({ preventScroll: true });
     if (card.id || card.preview) {
       showCard(dialog, card, cardDetails.translations, cardDetails.tagCatalog);
-      return;
+    } else {
+      showSavedCard(card);
     }
-    clearCardDetailPresentation(dialog);
-    dialog.querySelector('#detail-title').textContent = card.name;
-    const content = dialog.querySelector('#detail-content');
-    const meta = element('div', '', 'detail-meta');
-    meta.append(element('p', card.cardNumber, 'card-meta'),
-      element('p', '저장된 카드 이미지입니다. 카드 효과는 카드 라이브러리에서 확인할 수 있어요.', 'status'));
-    const link = element('a', '카드 라이브러리에서 검색');
-    link.href = `./?q=${encodeURIComponent(card.cardNumber)}`;
-    meta.append(link);
-    content.replaceChildren(artwork(card, false), meta);
-    content.classList.add('detail-ready');
-    content.scrollTop = 0;
-    dialog.showModal();
+    if (remove) {
+      const action = button('덱에서 한 장 빼기', 'secondary builder-remove-detail', () => {
+        dialog.close();
+        remove();
+      });
+      dialog.querySelector('.detail-meta').append(action);
+    }
   });
 }
 
-function updateDeckLayout() {
-  deckPanel.classList.toggle('builder-deck-expanded', desktop.matches
-    ? workspace.dataset.layout === 'deck' : workspace.dataset.pane === 'deck');
+function showSavedCard(card) {
+  clearCardDetailPresentation(dialog);
+  dialog.querySelector('#detail-title').textContent = card.name;
+  const content = dialog.querySelector('#detail-content');
+  const meta = element('div', '', 'detail-meta');
+  meta.append(element('p', card.cardNumber, 'card-meta'),
+    element('p', '카드 효과는 카드 라이브러리에서 확인할 수 있어요.', 'status'));
+  const link = element('a', '카드 라이브러리에서 검색');
+  link.href = `./?q=${encodeURIComponent(card.cardNumber)}`;
+  meta.append(link);
+  content.replaceChildren(artwork(card, false), meta);
+  content.classList.add('detail-ready');
+  content.scrollTop = 0;
+  dialog.showModal();
 }
 
 function setLayout(layout) {
@@ -196,12 +205,10 @@ function setLayout(layout) {
     control.setAttribute('aria-expanded', String(expanded));
     control.textContent = `${label} ${expanded ? '접기' : '펼치기'}`;
   }
-  updateDeckLayout();
 }
 
 function selectPane(pane) {
   workspace.dataset.pane = pane;
-  updateDeckLayout();
   for (const toggle of workspace.querySelectorAll('.builder-switch button')) {
     toggle.setAttribute('aria-pressed', String(toggle.dataset.pane === pane));
   }
@@ -212,17 +219,22 @@ function printingCount(group, number, printing) {
 }
 
 function setQuantity(group, number, delta, printing) {
-  edit((next) => changeQuantity(next, group, number, delta, printing));
+  edit((next) => {
+    if (group === 'oshi_cards' && delta > 0) {
+      next.oshi_cards = {};
+      if (next.printings) delete next.printings.oshi_cards;
+    }
+    changeQuantity(next, group, number, delta, printing);
+  });
   renderDeck();
   clearCopy();
   const count = deck[group][number] || 0;
   byId('builder-announcement').textContent = `${cardsByNumber.get(number)?.name ?? number} ${count}장`;
-  for (const add of byId('builder-cards').querySelectorAll(`.builder-add[data-number="${CSS.escape(number)}"]`)) {
-    if (add.dataset.group === group && add.dataset.printing === (printing ?? '')) {
-      add.textContent = addLabel(printingCount(group, number, printing));
+  for (const add of results.querySelectorAll(`.builder-add[data-group="${group}"]`)) {
+    if (group === 'oshi_cards' || add.dataset.number === number) {
+      add.textContent = addLabel(group, printingCount(group, add.dataset.number, add.dataset.printing || null));
     }
   }
-  return printingCount(group, number, printing);
 }
 
 function cardKind(card, group, unlimited = card?.unlimitedCopies) {
@@ -262,54 +274,76 @@ function findDeckCard(number, printing) {
   return printing ? cardsByPrinting.get(number)?.get(printing) : cardsByNumber.get(number);
 }
 
-function deckRow(group, number, printing, count, issue) {
+function deckTile(group, number, printing) {
   const item = element('li', '', 'builder-line');
-  const representative = cardsByNumber.get(number);
-  const card = findDeckCard(number, printing);
-  const label = representative?.name || number;
-  const details = element('div', '', 'builder-line-details');
-  if (card) {
-    const detail = button(label, 'builder-detail-link', () => openCard(card, detail));
-    detail.setAttribute('aria-haspopup', 'dialog');
-    details.append(detail);
-  } else {
-    details.append(element('strong', label));
-  }
-  if (label !== number) {
-    const rarity = card?.rarityCode ?? printing;
-    details.append(element('small', [number, rarity].filter(Boolean).join(' · ')));
-  }
-  details.append(cardKind(card ?? representative, group, unlimitedCopies.has(number)));
-  const availability = savedPreviewLabel(card, printing);
-  if (availability) details.append(element('small', availability, 'builder-preview-label'));
-  if (issue) details.append(element('small', issue, 'builder-line-error'));
-  const controls = element('div', '', 'builder-qty');
-  const qty = element('span', String(count));
-  const change = (delta) => {
-    const rows = [...item.parentNode.children];
-    const neighbor = item.nextElementSibling || item.previousElementSibling;
-    const neighborIndex = rows.indexOf(neighbor);
-    const section = item.closest('section');
-    const nextCount = setQuantity(group, number, delta, printing);
-    const replacement = byId(`deck-${group}`);
-    const nextRow = [...replacement.querySelectorAll('[data-number]')].find((row) =>
-      row.dataset.number === number && row.dataset.printing === (printing ?? ''));
-    const fallbackIndex = neighborIndex > rows.indexOf(item) ? neighborIndex - 1 : neighborIndex;
-    const fallback = replacement.querySelectorAll('.builder-line')[fallbackIndex];
-    if (nextCount) nextRow.querySelector(delta < 0 ? '.builder-minus' : '.builder-plus').focus();
-    else (fallback?.querySelector('.builder-minus') || byId(`${section.id}-title`)).focus();
+  const card = findDeckCard(number, printing) ?? { name: cardsByNumber.get(number)?.name ?? number, cardNumber: number };
+  const remove = () => {
+    if (!item.isConnected) return;
+    const sectionId = item.closest('section').id;
+    const index = Array.from(item.parentElement.children).indexOf(item);
+    const restoreFocus = document.activeElement === preview;
+    setQuantity(group, number, -1, printing);
+    if (restoreFocus) {
+      const tiles = byId(sectionId).querySelectorAll('.builder-art-button');
+      (tiles[Math.min(index, tiles.length - 1)] ?? byId(`${sectionId}-title`)).focus({ preventScroll: true });
+    }
   };
-  controls.append(button('−', 'builder-minus', () => change(-1), `${label} ${number} 한 장 빼기`), qty,
-    button('+', 'builder-plus', () => change(1), `${label} ${number} 한 장 더하기`));
-  item.dataset.number = number;
-  item.dataset.printing = printing ?? '';
-  if (card) {
-    item.append(cardPreview(card, `${label} ${number} 상세`, 'builder-deck-art builder-art-button'));
-  } else {
-    item.append(element('span', number, 'builder-deck-art art'));
-  }
-  item.append(details, controls);
+  const label = [...new Set([card.name, number])].join(' ');
+  const preview = cardPreview(card, `${label} 상세`, remove);
+  preview.setAttribute('aria-keyshortcuts', 'Delete');
+  preview.addEventListener('keydown', (event) => {
+    if (event.key !== 'Delete' || event.repeat) return;
+    event.preventDefault();
+    remove();
+  });
+  bindRightClick(item, remove);
+  item.append(preview);
   return item;
+}
+
+function bindRightClick(target, action) {
+  target.addEventListener('contextmenu', (event) => {
+    if (event.button !== 2) return;
+    event.preventDefault();
+    action();
+  });
+}
+
+function analysisRow(label, count, total, tone) {
+  const row = element('div', '', 'builder-analysis-row');
+  row.dataset.tone = tone;
+  const fraction = (count / total).toLocaleString('ko', { style: 'percent', maximumFractionDigits: 1 });
+  const bar = element('progress');
+  bar.max = total;
+  bar.value = count;
+  bar.setAttribute('aria-hidden', 'true');
+  const value = element('dd', `${count}장 · ${fraction}`);
+  value.append(bar);
+  row.append(element('dt', label), value);
+  return row;
+}
+
+function renderAnalysis() {
+  const { total, holomem, support, unknown, bloom } = analyzeMainDeck(deck, cardsByNumber);
+  const content = byId('analysis-content');
+  if (!total) {
+    content.replaceChildren(element('p', '메인 덱에 카드를 추가하면 구성 비율을 볼 수 있어요.', 'status'));
+    return;
+  }
+
+  const types = element('dl', '', 'builder-analysis-list');
+  types.append(analysisRow('홀로멤', holomem, total, 'holomem'),
+    analysisRow('서포트', support, total, 'support'));
+  if (unknown) types.append(analysisRow('종류 미확인', unknown, total, 'unknown'));
+  content.replaceChildren(element('h3', `메인 덱 구성 · ${total}장`), types);
+  if (holomem) {
+    const stages = element('dl', '', 'builder-analysis-list');
+    for (const [key, label] of Object.entries(bloomLabels)) {
+      stages.append(analysisRow(label, bloom[key], holomem, 'holomem'));
+    }
+    if (bloom.unknown) stages.append(analysisRow('단계 미확인', bloom.unknown, holomem, 'unknown'));
+    content.append(element('h3', `홀로멤 블룸 단계 · ${holomem}장`), stages);
+  }
 }
 
 function renderDeck() {
@@ -333,11 +367,15 @@ function renderDeck() {
     section.append(header, meter);
     if (report.groups[key].length) section.append(element('p', report.groups[key][0],
       total > target ? 'builder-line-error' : 'builder-missing'));
+    for (const [number, issue] of report.cards[key]) {
+      section.append(element('p', `${number} · ${issue}`, 'builder-line-error'));
+    }
     if (total) {
       const rows = element('ul', '', 'builder-lines');
-      rows.append(...Object.keys(deck[key]).flatMap((number) =>
-        deckPrintings(deck, key, number).map(([printing, count]) =>
-          deckRow(key, number, printing, count, report.cards[key].get(number)))));
+      const numbers = orderedDeckNumbers(deck, key, cardsByNumber);
+      rows.append(...numbers.flatMap((number) =>
+        deckPrintings(deck, key, number).flatMap(([printing, count]) =>
+          Array.from({ length: count }, () => deckTile(key, number, printing)))));
       section.append(rows);
     }
     return section;
@@ -353,6 +391,8 @@ function renderDeck() {
   previewStatus.hidden = !labels.length;
   previewStatus.textContent = labels.some((label) => label.startsWith('선공개'))
     ? '선공개 카드가 포함된 연습용 덱입니다.' : '공식 목록 대조 대기 카드가 포함되어 있습니다.';
+  analyzeButton.disabled = false;
+  if (analysisDialog.open) renderAnalysis();
   byId('copy-deck').disabled = !groups.some(([key]) => groupTotal(deck[key]));
 }
 
@@ -361,7 +401,8 @@ function clearCopy() {
   byId('copy-text').hidden = true;
 }
 
-function addLabel(count) {
+function addLabel(group, count) {
+  if (group === 'oshi_cards') return count ? '선택됨' : '오시로 선택';
   return count ? `+ 추가 · ${count}장` : '+ 추가';
 }
 
@@ -375,18 +416,19 @@ function cardTile(card) {
   const availability = previewLabel(card);
   if (availability) info.append(element('small', availability, 'builder-preview-label'));
   const printing = builderPrintingKey(card);
-  const add = button(addLabel(printingCount(card.group, card.cardNumber, printing)), 'builder-add',
-    () => setQuantity(card.group, card.cardNumber, 1, printing),
-    `${card.name} ${meta.textContent} 추가`);
+  const addCard = () => setQuantity(card.group, card.cardNumber, 1, printing);
+  const add = button(addLabel(card.group, printingCount(card.group, card.cardNumber, printing)), 'builder-add', addCard,
+    `${card.name} ${meta.textContent} ${card.group === 'oshi_cards' ? '오시로 선택' : '추가'}`);
   add.dataset.group = card.group;
   add.dataset.number = card.cardNumber;
   add.dataset.printing = printing ?? '';
+  bindRightClick(item, addCard);
   item.append(info, add);
   return item;
 }
 
 function appendMatches() {
-  byId('builder-cards').append(...matches.slice(visibleCount, visibleCount + pageSize).map(cardTile));
+  results.append(...matches.slice(visibleCount, visibleCount + pageSize).map(cardTile));
   visibleCount += pageSize;
   more.hidden = visibleCount >= matches.length;
 }
@@ -405,7 +447,7 @@ function renderCatalog(limit = pageSize) {
   byId('catalog-status').textContent = catalogUnavailable ? '카드 목록을 불러오지 못했어요. 새로고침해 주세요.'
     : matches.length ? `카드 ${matches.length.toLocaleString('ko')}개` : '검색 결과가 없어요. 검색어나 필터를 바꿔 보세요.';
   if (snapshotOnly) byId('catalog-status').append(' · 저장된 목록 · 확인된 종류와 색상으로 필터링');
-  replaceCardPreviews(byId('builder-cards'));
+  replaceCardPreviews(results);
   visibleCount = 0;
   while (visibleCount < Math.min(limit, matches.length)) appendMatches();
   more.hidden = visibleCount >= matches.length;
@@ -440,7 +482,7 @@ function useCatalog(snapshot, live, previews) {
   renderCatalog(Math.max(pageSize, visibleCount));
   renderDeck();
   if (previous?.number) {
-    const replacement = [...byId('builder-cards').querySelectorAll(`[data-number="${CSS.escape(previous.number)}"]`)]
+    const replacement = [...results.querySelectorAll(`[data-number="${CSS.escape(previous.number)}"]`)]
       .find((button) => button.dataset.printing === previous.printing);
     (focused.classList.contains('builder-art-button')
       ? replacement?.closest('.builder-tile').querySelector('.builder-art-button') || search
@@ -503,7 +545,6 @@ for (const control of layoutButtons) {
     }
   });
 }
-desktop.addEventListener('change', updateDeckLayout);
 for (const control of workspace.querySelectorAll('.builder-switch button')) {
   control.addEventListener('click', () => {
     selectPane(control.dataset.pane);
@@ -527,14 +568,32 @@ nameInput.addEventListener('input', () => {
   picker.selectedOptions[0].textContent = deckLabel(deck);
   clearCopy();
 });
-search.addEventListener('input', () => renderCatalog());
-type.addEventListener('change', () => renderCatalog());
-color.addEventListener('change', () => renderCatalog());
-includePreviews.addEventListener('change', () => renderCatalog());
+for (const control of viewButtons) {
+  control.addEventListener('click', () => {
+    results.dataset.view = control.dataset.view;
+    catalogScroll.scrollTop = 0;
+    for (const toggle of viewButtons) {
+      toggle.setAttribute('aria-pressed', String(toggle === control));
+    }
+  });
+}
+function updateSearch() {
+  renderCatalog();
+  catalogScroll.scrollTop = 0;
+}
+
+search.addEventListener('input', updateSearch);
+type.addEventListener('change', updateSearch);
+color.addEventListener('change', updateSearch);
+includePreviews.addEventListener('change', updateSearch);
 more.addEventListener('click', () => {
-  const first = byId('builder-cards').children.length;
+  const first = results.children.length;
   appendMatches();
-  byId('builder-cards').children[first]?.querySelector('button')?.focus();
+  results.children[first]?.querySelector('button')?.focus();
+});
+analyzeButton.addEventListener('click', () => {
+  renderAnalysis();
+  analysisDialog.showModal();
 });
 byId('copy-deck').addEventListener('click', async () => {
   const text = deckText(deck, previewDeckIssues(deck, findDeckCard));
