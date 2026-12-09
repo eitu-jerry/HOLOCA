@@ -2,19 +2,19 @@
 <html lang="ko">
 <head>
   <meta charset="utf-8">
-  <meta name="theme-color" content="#10151d">
+  <meta name="theme-color" content="#131c1d">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>덱 구성 · 홀로카 카드 라이브러리</title>
   <link rel="preconnect" href="https://hololive-official-cardgame.com">
   <link rel="stylesheet" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
-  <link rel="stylesheet" href="./styles.css?v=holoca-dark">
-  <script type="module" src="./deck-detail.mjs?v=deck-freshness"></script>
+  <link rel="stylesheet" href="./styles.css?v=archive-detail">
+  <script type="module" src="./deck-detail.mjs?v=archive-detail"></script>
 </head>
 <body>
   <a class="skip-link" href="#main-content">본문으로 건너뛰기</a>
   <header class="masthead">
     <div class="shell bar">
-      <a class="brand" href="./"><span class="mark" aria-hidden="true">✦</span><span translate="no">HOLOCA</span></a>
+      <a class="brand" href="./"><span class="mark" aria-hidden="true"></span><span translate="no">HOLOCA</span></a>
       <label class="translation-toggle"><input type="checkbox" role="switch" name="translation" data-translation-toggle checked> 한국어 번역</label>
       <nav class="site-nav" aria-label="라이브러리 메뉴">
         <a href="./">카드 라이브러리</a>
@@ -32,8 +32,10 @@
         <h1 id="deck-title">덱 구성</h1>
         <p id="deck-status" role="status">덱을 불러오는 중…</p>
         <div id="deck-meta"></div>
-        <a id="deck-build" class="builder-launch" hidden>이 덱으로 만들기</a>
-        <a id="deck-original" target="_blank" rel="noopener noreferrer" hidden></a>
+        <div class="deck-intro-actions">
+          <a id="deck-build" class="builder-launch" hidden>이 덱으로 만들기</a>
+          <a id="deck-original" target="_blank" rel="noopener noreferrer" hidden></a>
+        </div>
       </section>
       <div id="deck-content" class="deck-content"></div>
     </main>

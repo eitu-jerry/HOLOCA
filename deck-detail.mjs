@@ -1,8 +1,8 @@
 import { findPrinting } from './card-printing.mjs';
 import { bindCardModal } from './card-modal.mjs';
-import { deckEventName, deckListParams, deckSummary, deckTitle, element, groups } from './deck-view.mjs?v=type-review';
+import { deckEventName, deckListParams, deckSummary, deckTitle, element, groups } from './deck-view.mjs?v=deck-card-filter';
 import { loadCardData, loadLocalTranslations, translatedField } from './card-data.mjs?v=card-printings';
-import { clearCardDetailPresentation, showCard, translationText } from './card-dialog.mjs?v=effect-color-priority';
+import { clearCardDetailPresentation, showCard, translationText } from './card-dialog.mjs?v=archive-detail';
 import { bindTranslationToggle } from './translation-view.mjs';
 
 const status = document.getElementById('deck-status');
@@ -116,7 +116,8 @@ function render({ deck, names, originalNames, translations, images }) {
     const entries = Object.entries(deck[key]);
     const count = entries.reduce((sum, [, quantity]) => sum + quantity, 0);
     const section = element('section');
-    const heading = element('h2', `${label} · ${count}장`);
+    const heading = element('h2', '', 'deck-group-heading');
+    heading.append(element('span', label), element('span', `${count} / ${expected}장`, 'deck-group-count'));
     heading.id = `deck-section-${key}`;
     section.append(heading);
     if (count !== expected) section.append(element('p', '수집된 구성 일부가 누락됐을 수 있습니다. Deck Log 원본을 확인하세요.', 'status'));

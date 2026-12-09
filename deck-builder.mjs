@@ -1,4 +1,4 @@
-import { artwork, clearCardDetailPresentation, showCard, translationText, types } from './card-dialog.mjs?v=effect-color-priority';
+import { artwork, clearCardDetailPresentation, showCard, translationText, types } from './card-dialog.mjs?v=archive-detail';
 import { printingKey } from './card-printing.mjs';
 import { builderPrintingKey, previewDeckIssues, previewLabel } from './card-previews.mjs';
 import { bindCardModal } from './card-modal.mjs';
@@ -96,7 +96,7 @@ function persist(next, writeDeck = true) {
       unsavedDecks.delete(deck.id);
     }
     localStorage.setItem(lastDeckKey, deck.id);
-    status.textContent = '이 브라우저에 자동 저장됨';
+    status.textContent = '';
   } catch {
     if (writeDeck) unsavedDecks.add(deck.id);
     status.textContent = '저장할 수 없어요. 탭을 닫기 전에 덱 목록을 복사하세요.';
@@ -134,6 +134,7 @@ function openDeck(next) {
     source.textContent = `Deck Log 원본 · ${deck.sourceCode}`;
   }
   renderDeck();
+  clearFeedback();
   clearCopy();
 }
 
@@ -219,6 +220,7 @@ function printingCount(group, number, printing) {
 }
 
 function setQuantity(group, number, delta, printing) {
+  const previous = deck[group][number] ?? 0;
   edit((next) => {
     if (group === 'oshi_cards' && delta > 0) {
       next.oshi_cards = {};
@@ -228,13 +230,35 @@ function setQuantity(group, number, delta, printing) {
   });
   renderDeck();
   clearCopy();
-  const count = deck[group][number] || 0;
-  byId('builder-announcement').textContent = `${cardsByNumber.get(number)?.name ?? number} ${count}장`;
+  const count = deck[group][number] ?? 0;
+  const changed = findDeckCard(number, printing) ?? cardsByNumber.get(number);
+  const name = changed?.nameEntry
+    ? translationText('strong', changed.nameEntry)
+    : element('strong', changed?.name ?? number);
+  const action = count === previous ? '선택됨' : count > previous ? '추가' : '제거';
+  showFeedback(name, element('span', `${action} · 현재 ${count}장`));
+  const counter = byId(`deck-${group}`).querySelector('.builder-count');
+  if (matchMedia('(prefers-reduced-motion: no-preference)').matches) {
+    counter.animate([{ transform: 'scale(1.13)' }, { transform: 'scale(1)' }], { duration: 220, easing: 'ease-out' });
+  }
   for (const add of results.querySelectorAll(`.builder-add[data-group="${group}"]`)) {
     if (group === 'oshi_cards' || add.dataset.number === number) {
       add.textContent = addLabel(group, printingCount(group, add.dataset.number, add.dataset.printing || null));
     }
   }
+}
+
+let feedbackTimer;
+
+function clearFeedback() {
+  clearTimeout(feedbackTimer);
+  byId('builder-announcement').replaceChildren();
+}
+
+function showFeedback(...content) {
+  clearFeedback();
+  byId('builder-announcement').append(...content);
+  feedbackTimer = setTimeout(clearFeedback, 2800);
 }
 
 function cardKind(card, group, unlimited = card?.unlimitedCopies) {
@@ -297,6 +321,9 @@ function deckTile(group, number, printing) {
     remove();
   });
   bindRightClick(item, remove);
+  const identifier = element('span', [number, card.rarityCode].filter(Boolean).join(' · '), 'builder-line-number');
+  identifier.translate = false;
+  preview.append(identifier);
   item.append(preview);
   return item;
 }
@@ -600,7 +627,7 @@ byId('copy-deck').addEventListener('click', async () => {
   const status = byId('copy-status');
   try {
     await navigator.clipboard.writeText(text);
-    status.textContent = '덱 목록을 복사했어요.';
+    showFeedback('덱 목록을 복사했어요.');
   } catch {
     const field = byId('copy-text');
     field.hidden = false;

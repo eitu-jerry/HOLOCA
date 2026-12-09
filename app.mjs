@@ -5,8 +5,10 @@ import {
 } from './search-aliases.mjs?v=ririka-kaela-names';
 import { cardTagRelations } from './card-tags.mjs';
 import { loadLibraryCardData } from './card-data.mjs?v=printing-audit';
-import { previewLabel } from './card-previews.mjs';
-import { artwork, cardSections, showCard, translationText, types } from './card-dialog.mjs?v=effect-color-priority';
+import { japanDate, previewLabel } from './card-previews.mjs';
+import { featuredBoosters, libraryEmptyMessage } from './library-browse.mjs';
+import { deckSummary, deckTitle, recentDeckAdoption } from './deck-view.mjs?v=card-adoption';
+import { artwork, cardSections, showCard, translationText, types } from './card-dialog.mjs?v=archive-detail';
 import { normalizeKoreanCardTerms } from './korean-card-terms.mjs?v=effect-colors';
 import { bindTranslationToggle, translationEnabled } from './translation-view.mjs';
 
@@ -38,6 +40,8 @@ let visibleCount = 0;
 let localTranslations = {};
 let tagCatalog = new Map();
 let productCatalog = new Map();
+let printingsByNumber = new Map();
+let tournamentDecks;
 const params = new URLSearchParams(location.search);
 const filters = [search, type, productType, product, bloomLevel, tagSearch, tagScope];
 const renderedTextQueries = new Map();
@@ -109,7 +113,7 @@ function cardTile(card) {
   button.setAttribute('aria-haspopup', 'dialog');
   button.dataset.cardId = cardIdentity(card);
   button.append(artwork(card, true), translationText('strong', card.nameEntry),
-    element('small', [card.cardNumber, card.rarityCode].filter(Boolean).join(' · ')));
+    element('small', [card.cardNumber, card.rarityCode].filter(Boolean).join(' · '), 'catalog-card-number'));
   button.querySelector('small').translate = false;
   const availability = previewLabel(card);
   if (availability) button.append(element('small', availability, 'library-preview-label'));
@@ -135,15 +139,144 @@ function cardTile(card) {
 
 function renderDetailCard() {
   const { results, index } = detailBrowse;
-  openCard = results[index];
+  openCard = detailBrowse.printing ?? results[index];
   detailNavigation.hidden = results.length < 2;
   dialog.classList.remove('is-tucked');
   detailScrollAnchor = 0;
   detailPosition.textContent = `${(index + 1).toLocaleString('ko')} / ${results.length.toLocaleString('ko')}`;
   detailPrevious.setAttribute('aria-disabled', String(index === 0));
   detailNext.setAttribute('aria-disabled', String(index === results.length - 1));
-  showCard(dialog, openCard, localTranslations, tagCatalog);
+  renderOpenCard();
   detailContent.scrollTop = 0;
+}
+
+function renderOpenCard() {
+  showCard(dialog, openCard, localTranslations, tagCatalog);
+  const card = openCard;
+  const effects = detailContent.querySelector('.effects');
+  renderPrintingStrip(card, effects);
+  renderAdoption(card.cardNumber, effects);
+}
+
+function renderPrintingStrip(card, effects) {
+  const printings = printingsByNumber.get(card.cardNumber) ?? [];
+  if (printings.length < 2) return;
+  const section = element('section', '', 'detail-printing');
+  const heading = element('h3', `인쇄판 · ${printings.length}종`);
+  heading.id = 'detail-printing-title';
+  section.setAttribute('aria-labelledby', heading.id);
+  const strip = element('div', '', 'detail-printing-strip');
+  for (const [index, variant] of printings.entries()) {
+    const active = card === variant;
+    const caption = variant.rarityCode || `${index + 1}번`;
+    const label = [`인쇄판 ${index + 1}`, variant.rarityCode,
+      ...new Set(variant.cardSets ?? []), previewLabel(variant)].filter(Boolean).join(' · ');
+    const button = element('button', '', 'detail-printing-option');
+    button.type = 'button';
+    button.setAttribute('aria-label', label);
+    button.setAttribute('aria-pressed', String(active));
+    button.title = label;
+    button.append(artwork(variant, true), element('span', caption));
+    button.addEventListener('click', () => {
+      if (active) return;
+      const { scrollTop } = detailContent;
+      const { scrollLeft } = strip;
+      detailBrowse.printing = variant;
+      openCard = variant;
+      renderOpenCard();
+      detailContent.scrollTop = scrollTop;
+      const newStrip = detailContent.querySelector('.detail-printing-strip');
+      newStrip.scrollLeft = scrollLeft;
+      const selected = newStrip.querySelector('[aria-pressed="true"]');
+      selected.focus({ preventScroll: true });
+      if (matchMedia('(prefers-reduced-motion: no-preference)').matches) {
+        const frames = [{ opacity: .55, transform: 'scale(.96)' }, { opacity: 1, transform: 'scale(1)' }];
+        selected.querySelector('.art').animate(frames, { duration: 180, easing: 'ease-out' });
+        detailContent.querySelector('.detail-art-toggle .art')?.animate(frames, { duration: 180, easing: 'ease-out' });
+      }
+    });
+    strip.append(button);
+  }
+  strip.addEventListener('keydown', (event) => {
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+    const item = event.target.closest('.detail-printing-option');
+    if (!item) return;
+    event.preventDefault();
+    const next = event.key === 'ArrowRight' ? item.nextElementSibling : item.previousElementSibling;
+    next?.focus();
+  });
+  const current = [card.rarityCode, ...new Set(card.cardSets ?? []), previewLabel(card)].filter(Boolean).join(' · ');
+  section.append(heading, strip, element('p', current, 'detail-printing-current'));
+  effects.append(section);
+}
+
+function loadTournamentDecks() {
+  tournamentDecks ??= fetch('./data/tournament-decks.json', { cache: 'no-cache' })
+    .then((response) => {
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      return response.json();
+    })
+    .then(({ decks }) => decks)
+    .catch((error) => {
+      tournamentDecks = undefined;
+      throw error;
+    });
+  return tournamentDecks;
+}
+
+function renderAdoption(cardNumber, effects) {
+  const details = element('details', '', 'detail-adoption');
+  const status = element('p', '', 'source-note');
+  status.setAttribute('role', 'status');
+  const list = element('ul', '', 'detail-adoption-list');
+  const retry = element('button', '다시 시도', 'secondary');
+  retry.type = 'button';
+  retry.hidden = true;
+  details.append(element('summary', '최근 입상 덱 채용'), status, list, retry);
+  effects.append(details);
+  const browse = detailBrowse;
+  let loaded = false;
+  let loading = false;
+  async function load() {
+    if (loaded || loading) return;
+    loading = true;
+    retry.disabled = true;
+    status.textContent = '대회 덱을 불러오는 중…';
+    try {
+      const decks = await loadTournamentDecks();
+      if (!details.isConnected) return;
+      const matches = recentDeckAdoption(decks, cardNumber);
+      list.replaceChildren(...matches.map(({ deck, quantity }) => {
+        const item = element('li');
+        const link = element('a', '', 'detail-adoption-row');
+        link.href = `./deck.html?${new URLSearchParams({ card: cardNumber, code: deck.code })}`;
+        const summary = deckSummary(deck);
+        link.append(element('strong', deckTitle(deck)), summary, element('span', `${quantity}장 채용`, 'detail-adoption-count'));
+        item.append(link);
+        return item;
+      }));
+      status.textContent = matches.length
+        ? '수집된 1–4위 덱 중 최근 기록'
+        : '수집된 입상 덱에서 이 카드의 채용 기록을 찾지 못했어요.';
+      if (document.activeElement === retry) details.querySelector('summary').focus();
+      retry.hidden = true;
+      loaded = true;
+    } catch {
+      status.textContent = '입상 덱을 불러오지 못했어요.';
+      retry.hidden = false;
+    } finally {
+      loading = false;
+      retry.disabled = false;
+    }
+  }
+  retry.addEventListener('click', load);
+  details.addEventListener('toggle', () => {
+    if (!details.isConnected) return;
+    browse.adoptionCard = details.open ? cardNumber : undefined;
+    if (details.open) load();
+  });
+  details.open = browse.adoptionCard === cardNumber;
 }
 
 function moveDetailCard(direction) {
@@ -152,6 +285,7 @@ function moveDetailCard(direction) {
   if (nextIndex < 0 || nextIndex >= detailBrowse.results.length) return;
   const focusWasInContent = detailContent.contains(document.activeElement);
   detailBrowse.index = nextIndex;
+  detailBrowse.printing = undefined;
   renderDetailCard();
   if (focusWasInContent) (direction < 0 ? detailPrevious : detailNext).focus();
 }
@@ -180,6 +314,33 @@ function renderProductOptions(selected) {
     .map(([name]) => name);
   product.replaceChildren(new Option('모든 상품', ''), ...names.map((name) => new Option(name, name)));
   product.value = names.includes(selected) ? selected : '';
+}
+
+function renderFeaturedSets() {
+  const date = japanDate();
+  const tiles = featuredBoosters(cards, date).map((card) => {
+    const name = card.cardSets[0];
+    const availability = previewLabel(card, date);
+    const params = new URLSearchParams({ product: name });
+    if (availability.startsWith('선공개')) params.set('previews', '1');
+    const link = element('a', '', 'library-set');
+    link.href = `./?${params}`;
+    link.dataset.upcoming = String(params.has('previews'));
+    const copy = element('div');
+    const title = element('strong', name.replace(/^ブースターパック\s*/u, '').replace(/^「(.+)」$/u, '$1'));
+    title.lang = 'ja';
+    const setCode = card.cardNumber.split('-')[0].toUpperCase();
+    link.dataset.set = setCode;
+    const caption = element('div', '', 'catalog-set-caption');
+    caption.append(element('small', setCode, 'catalog-set-number'), element('small', availability || '발매'));
+    copy.append(caption, title);
+    const cover = element('span', '', 'catalog-set-cover');
+    cover.append(artwork(card, true));
+    link.append(cover, copy);
+    return link;
+  });
+  byId('library-featured-sets').replaceChildren(...tiles);
+  byId('library-products').hidden = !tiles.length;
 }
 
 function matchingTagKeys(query) {
@@ -306,7 +467,10 @@ function render() {
   visibleCount = Math.min(matches.length, Math.max(pageSize, visibleCount));
   saveBrowseState([...filters, { name: 'previews', value: includePreviews.checked ? '1' : '' }], 1, filterDefaults);
   renderActiveFilters();
-  const summary = matches.length ? `카드 ${matches.length.toLocaleString('ko')}개` : '검색 결과가 없어요. 검색어나 필터를 바꿔 보세요.';
+  const hasFilters = includePreviews.checked || filters.slice(1).some(
+    (control) => control.value.trim() !== (filterDefaults[control.name] ?? ''),
+  );
+  const summary = matches.length ? `카드 ${matches.length.toLocaleString('ko')}개` : libraryEmptyMessage(hasFilters);
   const update = refreshing ? ' · 데이터 확인 중…' : loadError ? ' · 갱신 실패, 기존 데이터 표시 중' : '';
   status.textContent = summary + update;
   cardList.replaceChildren(...matches.slice(0, visibleCount).map(cardTile));
@@ -332,6 +496,13 @@ async function load() {
     })).sort((a, b) => a.cardNumber.localeCompare(b.cardNumber, 'en', { numeric: true }) ||
       Number(a.id) - Number(b.id));
     tagCatalog = nextTagCatalog;
+    printingsByNumber = new Map();
+    for (const card of cards) {
+      const printings = printingsByNumber.get(card.cardNumber) ?? [];
+      printings.push(card);
+      printingsByNumber.set(card.cardNumber, printings);
+    }
+    renderFeaturedSets();
     renderTagOptions();
     const selected = type.disabled ? params.get('type') : type.value;
     const available = new Set(cards.map((card) => card.cardTypeCode).filter(Boolean));
@@ -358,6 +529,7 @@ async function load() {
     type.disabled = false;
     tagSearch.disabled = false;
     tagScope.disabled = false;
+    byId('library-tag-guide').disabled = false;
     loadError = false;
   } catch (error) {
     console.error('카드 데이터 로드 실패', error);
@@ -408,6 +580,10 @@ if (typeof IntersectionObserver === 'function') {
   });
 }
 includePreviews.addEventListener('change', () => updateFilters(includePreviews));
+byId('library-tag-guide').addEventListener('click', () => {
+  tagSearch.closest('details').open = true;
+  tagSearch.focus();
+});
 loadMore.addEventListener('click', appendCards);
 refresh.addEventListener('click', load);
 detailPrevious.addEventListener('click', () => moveDetailCard(-1));
@@ -456,7 +632,7 @@ bindTranslationToggle(() => {
   renderTagOptions();
   if (dialog.open && openCard) {
     modeChangedInDialog = true;
-    showCard(dialog, openCard, localTranslations, tagCatalog);
+    renderOpenCard();
   } else render();
 });
 dialog.addEventListener('close', () => {
@@ -472,4 +648,5 @@ dialog.addEventListener('close', () => {
       ?.focus({ preventScroll: true });
   }
 });
+byId('library-products').open = matchMedia('(min-width: 58rem)').matches;
 load();

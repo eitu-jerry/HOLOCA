@@ -5,6 +5,7 @@ import { translationEnabled } from './translation-view.mjs';
 import { effectHighlightParts } from './effect-highlights.mjs';
 import { artBonusColors, artBonusPattern, effectColorParts } from './korean-card-terms.mjs?v=effect-color-phrases';
 import { oshiPowerCosts } from './data/oshi-power-costs.mjs';
+import { deckCardListHref } from './deck-view.mjs?v=deck-card-filter';
 
 const official = 'https://hololive-official-cardgame.com';
 export const types = {
@@ -514,11 +515,11 @@ export function showCard(dialog, card, translations, tagCatalog) {
   const effects = element('div', '', 'effects');
   const meta = element('div', '', 'detail-meta');
   const metadata = element('p', '', 'card-meta');
-  const number = element('span', card.cardNumber);
+  const number = element('span', card.cardNumber, 'detail-card-number');
   number.translate = false;
   const classification = [(originalOnly ? japaneseTypes : types)[card.cardTypeCode], card.rarityCode].filter(Boolean).join(' · ');
   metadata.append(number);
-  if (classification) metadata.append(' · ', classification);
+  if (classification) metadata.append(element('span', classification, 'detail-card-class'));
   meta.append(metadata);
   const availability = previewLabel(card);
   if (availability) meta.append(element('p', availability, 'source-note'));
@@ -540,6 +541,27 @@ export function showCard(dialog, card, translations, tagCatalog) {
     meta.append(element('p', card.translations.ja?.name ? '일본어 원문' : '영어 원문', 'source-note'));
   }
   appendEffects(effects, card, translations, sections, questions, tagPattern, originalOnly, hasLocal);
+  const actions = element('div', '', 'detail-actions');
+  for (const [selector, label] of [['.original-translation', '일본어 원문'], ['.card-qa', 'Q&A']]) {
+    const details = effects.querySelector(selector);
+    if (!details) continue;
+    const jump = element('button', label, 'secondary');
+    jump.type = 'button';
+    jump.addEventListener('click', () => {
+      details.open = true;
+      const enclosingDetails = details.parentElement.closest('details');
+      if (enclosingDetails) enclosingDetails.open = true;
+      details.querySelector('summary').focus({ preventScroll: true });
+      details.scrollIntoView({ block: 'start' });
+    });
+    actions.append(jump);
+  }
+  if (card.cardNumber) {
+    const deckLink = element('a', originalOnly ? 'このカードを採用した大会デッキ' : '이 카드를 채용한 대회 덱', 'secondary detail-deck-link');
+    deckLink.href = deckCardListHref(card.cardNumber);
+    actions.append(deckLink);
+  }
+  if (actions.childElementCount) meta.append(actions);
   const link = element('a', originalOnly ? '公式カード情報' : '일본어 공식 카드 정보');
   link.href = `${official}/cardlist/?id=${encodeURIComponent(card.id)}`;
   link.target = '_blank';

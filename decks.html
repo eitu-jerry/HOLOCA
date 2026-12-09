@@ -2,18 +2,18 @@
 <html lang="ko">
 <head>
   <meta charset="utf-8">
-  <meta name="theme-color" content="#10151d">
+  <meta name="theme-color" content="#131c1d">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>대회 덱 · 홀로카 카드 라이브러리</title>
   <link rel="stylesheet" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
-  <link rel="stylesheet" href="./styles.css?v=holoca-dark">
-  <script type="module" src="./decks.mjs?v=deck-freshness"></script>
+  <link rel="stylesheet" href="./styles.css?v=deck-ledger">
+  <script type="module" src="./decks.mjs?v=deck-ledger"></script>
 </head>
 <body>
   <a class="skip-link" href="#main-content">본문으로 건너뛰기</a>
   <header class="masthead">
     <div class="shell bar">
-      <a class="brand" href="./"><span class="mark" aria-hidden="true">✦</span><span translate="no">HOLOCA</span></a>
+      <a class="brand" href="./"><span class="mark" aria-hidden="true"></span><span translate="no">HOLOCA</span></a>
       <label class="translation-toggle"><input type="checkbox" role="switch" name="translation" data-translation-toggle checked> 한국어 번역</label>
       <nav class="site-nav" aria-label="라이브러리 메뉴">
         <a href="./">카드 라이브러리</a>
@@ -32,6 +32,11 @@
       </section>
       <div class="deck-filters filter-panel">
         <label>대회 덱 검색<input id="deck-search" name="q" type="search" autocomplete="off" spellcheck="false" placeholder="멤버, 대회, 덱 코드 또는 카드 번호…" disabled></label>
+        <div id="deck-card-filter" hidden>
+          <span id="deck-card-label"></span>
+          <button id="deck-card-clear" class="secondary" type="button">카드 필터 해제</button>
+          <input id="deck-card" name="card" type="hidden">
+        </div>
         <div class="deck-rank-options" role="group" aria-label="빠른 순위 선택">
           <button class="secondary" type="button" data-rank="" aria-pressed="true" disabled>전체</button>
           <button class="secondary" type="button" data-rank="1" aria-pressed="false" disabled>우승</button>

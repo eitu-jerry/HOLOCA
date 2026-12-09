@@ -1,5 +1,6 @@
 import { formatUpdateTime } from "./update-time.mjs";
 
+const officialSiteImage = "https://hololive-official-cardgame.com/wp-content/themes/tcg/assets/img/global/ogp.png";
 const list = document.querySelector("#news-list");
 const status = document.querySelector("#news-status");
 const retry = document.querySelector("#news-retry");
@@ -27,17 +28,17 @@ async function loadNews() {
     const items = articles.map(({ url, date, title, imageUrl }) => {
       const item = document.createElement("li");
       const link = document.createElement("a");
-      const text = document.createElement("div");
       const time = document.createElement("time");
       const headline = document.createElement("strong");
 
       link.href = url;
-      time.className = "news-meta";
+      link.append(time, headline);
+      time.className = "news-date";
       time.dateTime = date.replaceAll(".", "-");
       time.textContent = date;
       headline.textContent = title;
 
-      if (imageUrl) {
+      if (imageUrl && imageUrl.split(/[?#]/u, 1)[0] !== officialSiteImage) {
         const image = document.createElement("img");
         image.className = "news-thumbnail";
         image.alt = "";
@@ -46,9 +47,6 @@ async function loadNews() {
         image.src = imageUrl;
         link.append(image);
       }
-      text.className = "news-copy";
-      text.append(time, headline);
-      link.append(text);
       item.append(link);
       return item;
     });

@@ -34,11 +34,43 @@ export function formatDeckDate(value) {
 
 export function deckListParams(source) {
   const params = new URLSearchParams();
-  for (const name of ['q', 'rank', 'page']) {
+  for (const name of ['card', 'q', 'rank', 'page']) {
     const value = source.get(name);
     if (value) params.set(name, value);
   }
   return params;
+}
+
+export function deckCardListHref(cardNumber) {
+  return `./decks.html?${new URLSearchParams({ card: cardNumber })}`;
+}
+
+export function deckCardCount(deck, cardNumber) {
+  const number = cardNumber.toLowerCase();
+  let quantity = 0;
+  for (const [group] of groups) {
+    const cards = deck[group];
+    if (Object.hasOwn(cards, cardNumber)) {
+      quantity += cards[cardNumber];
+      continue;
+    }
+    const key = Object.keys(cards).find((key) => key.toLowerCase() === number);
+    if (key) quantity += cards[key];
+  }
+  return quantity;
+}
+
+export function recentDeckAdoption(decks, cardNumber) {
+  return decks
+    .filter((deck) => Number.isInteger(deck.rank) && deck.rank >= 1 && deck.rank <= 4 &&
+      /^\d{4}-\d{2}-\d{2}$/u.test(deck.event_date))
+    .flatMap((deck) => {
+      const quantity = deckCardCount(deck, cardNumber);
+      return quantity > 0 ? [{ deck, quantity }] : [];
+    })
+    .sort((a, b) => b.deck.event_date.localeCompare(a.deck.event_date) ||
+      a.deck.rank - b.deck.rank || a.deck.code.localeCompare(b.deck.code))
+    .slice(0, 3);
 }
 
 export function deckSummary(deck) {

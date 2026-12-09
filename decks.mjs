@@ -1,10 +1,11 @@
 import { readBrowsePage, saveBrowseState } from './browse-state.mjs';
-import { deckEventName, deckListParams, deckSummary, deckTitle, element, formatDeckDate, groups, oshiNames } from './deck-view.mjs?v=type-review';
+import { deckCardCount, deckEventName, deckListParams, deckSummary, deckTitle, element, formatDeckDate, groups, oshiNames } from './deck-view.mjs?v=deck-card-filter';
 import { bindTranslationToggle } from './translation-view.mjs';
 
 const byId = (id) => document.getElementById(id);
 const search = byId('deck-search');
 const rank = byId('deck-rank');
+const card = byId('deck-card');
 const rankDetail = byId('deck-rank-detail');
 const rankDetails = byId('deck-rank-details');
 const rankButtons = [...document.querySelectorAll('[data-rank]')];
@@ -17,19 +18,27 @@ const status = byId('deck-status');
 const pageSize = 24;
 let decks = [];
 const params = new URLSearchParams(location.search);
-const filters = [search, rank];
+const filters = [search, rank, card];
 search.value = params.get('q') ?? '';
+card.value = (params.get('card') ?? '').trim();
+byId('deck-card-filter').hidden = !card.value;
+byId('deck-card-label').textContent = card.value ? `채용 카드 ${card.value}` : '';
+byId('deck-card-clear').disabled = true;
 let page = readBrowsePage(params);
 
 function normalize(text) {
   return text.normalize('NFKC').toLocaleLowerCase('ko').replace(/\s+/g, '');
 }
 
-function deckEntry(deck) {
+function deckEntry(deck, quantity) {
   const item = element('li', '', 'deck-entry');
-  const description = element('div');
+  const description = element('div', '', 'deck-row-copy');
   const title = deckTitle(deck);
-  description.append(element('strong', title), deckSummary(deck));
+  const heading = element('div', '', 'deck-row-heading');
+  const code = element('span', deck.code, 'deck-row-code');
+  code.translate = false;
+  heading.append(element('strong', title), code);
+  description.append(heading);
   if (deck.event) {
     const event = element('small');
     event.append(deckEventName(deck.event));
@@ -43,7 +52,9 @@ function deckEntry(deck) {
   link.title = `덱 코드 ${deck.code}`;
   const arrow = element('span', '›', 'deck-chevron');
   arrow.setAttribute('aria-hidden', 'true');
-  link.append(description, arrow);
+  const summary = deckSummary(deck);
+  if (quantity) summary.append(element('span', `${quantity}장 채용`, 'deck-adoption'));
+  link.append(description, summary, arrow);
   item.append(link);
   return item;
 }
@@ -52,8 +63,13 @@ function render() {
   const query = normalize(search.value);
   const selectedRank = rank.value;
   const [minRank, maxRank] = rankRanges.get(selectedRank) ?? [Number(selectedRank), Number(selectedRank)];
-  const matches = decks.filter((deck) => (!selectedRank || (deck.rank >= minRank && deck.rank <= maxRank)) &&
-    (!query || deck.searchValues.some((value) => value.includes(query))));
+  const matches = [];
+  for (const deck of decks) {
+    if (selectedRank && !(deck.rank >= minRank && deck.rank <= maxRank)) continue;
+    if (query && !deck.searchValues.some((value) => value.includes(query))) continue;
+    const quantity = card.value ? deckCardCount(deck, card.value) : 0;
+    if (!card.value || quantity > 0) matches.push({ deck, quantity });
+  }
   const pageCount = Math.max(1, Math.ceil(matches.length / pageSize));
   page = Math.min(Math.max(page, 1), pageCount);
   saveBrowseState(filters, page);
@@ -62,9 +78,16 @@ function render() {
   rankDetail.value = [...rankDetail.options].some((option) => option.value === selectedRank) ? selectedRank : '';
   const label = selectedRank && (selectedButton?.textContent.trim() || rankDetail.selectedOptions[0]?.textContent);
   rankDetails.querySelector('summary').textContent = !selectedButton && label ? `순위 상세 · ${label}` : '순위 상세';
-  const result = matches.length ? `대회 덱 ${matches.length.toLocaleString('ko')}개` : '검색 결과가 없어요. 검색어나 필터를 바꿔 보세요.';
+  let result = `대회 덱 ${matches.length.toLocaleString('ko')}개`;
+  if (!matches.length) {
+    result = card.value && !query && !selectedRank
+      ? '수집된 대회 덱에 이 카드의 채용 기록이 없어요.'
+      : '검색 결과가 없어요. 검색어나 필터를 바꿔 보세요.';
+  }
   status.textContent = label ? `${label} · ${result}` : result;
-  byId('deck-list').replaceChildren(...matches.slice((page - 1) * pageSize, page * pageSize).map(deckEntry));
+  byId('deck-list').replaceChildren(
+    ...matches.slice((page - 1) * pageSize, page * pageSize).map(({ deck, quantity }) => deckEntry(deck, quantity)),
+  );
   byId('deck-pages').hidden = pageCount < 2;
   byId('deck-page').textContent = `${page} / ${pageCount}`;
   byId('deck-prev').disabled = page === 1;
@@ -91,6 +114,7 @@ async function load() {
     rankDetail.disabled = false;
     for (const button of rankButtons) button.disabled = false;
     search.disabled = false;
+    byId('deck-card-clear').disabled = false;
     render();
   } catch (error) {
     console.error('대회 덱 로드 실패', error);
@@ -109,6 +133,14 @@ for (const button of rankButtons) {
 }
 rankDetail.addEventListener('change', () => updateRank(rankDetail.value));
 search.addEventListener('input', () => { page = 1; render(); });
+byId('deck-card-clear').addEventListener('click', () => {
+  card.value = '';
+  byId('deck-card-filter').hidden = true;
+  byId('deck-card-label').textContent = '';
+  page = 1;
+  render();
+  search.focus();
+});
 for (const [id, delta] of [['deck-prev', -1], ['deck-next', 1]]) {
   byId(id).addEventListener('click', () => {
     page += delta;
