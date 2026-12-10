@@ -8,8 +8,12 @@ import { loadLibraryCardData } from './card-data.mjs?v=printing-audit';
 import { japanDate, previewLabel } from './card-previews.mjs';
 import { artworkSwipeDirection, featuredBoosters, libraryEmptyMessage } from './library-browse.mjs?v=artwork-swipe';
 import { deckSummary, deckTitle, recentDeckAdoption } from './deck-view.mjs?v=card-adoption';
-import { artwork, cardSections, showCard, translationText, types } from './card-dialog.mjs?v=artwork-swipe';
+import { artwork, cardSections, showCard, translationText, types } from './card-dialog.mjs?v=artwork-resize';
 import { normalizeKoreanCardTerms } from './korean-card-terms.mjs?v=effect-colors';
+import { printingComparison } from './printing-comparison.mjs?v=artwork-resize';
+import { bindPrintingDrag } from './printing-drag.mjs?v=artwork-resize';
+import { bindGlassPress } from './printing-lens.mjs?v=detail-controls';
+import { easeOut, motionTiming } from './ui-motion.mjs';
 import { bindTranslationToggle, translationEnabled } from './translation-view.mjs';
 
 const pageSize = 24;
@@ -25,6 +29,8 @@ const bloomLevel = byId('bloom-level');
 const refresh = byId('refresh');
 const status = byId('status');
 const activeFilters = byId('active-filters');
+const advancedFilters = byId('library-advanced');
+const advancedCount = byId('library-advanced-count');
 const dialog = byId('detail');
 const openModal = bindCardModal(dialog);
 const detailContent = byId('detail-content');
@@ -32,7 +38,7 @@ const detailPosition = byId('detail-position');
 const detailNavigation = detailPosition.parentElement;
 const detailPrevious = byId('detail-previous');
 const detailNext = byId('detail-next');
-const artworkMotion = matchMedia('(prefers-reduced-motion: no-preference)');
+const motionPreference = matchMedia('(prefers-reduced-motion: no-preference)');
 const cardList = byId('cards');
 const loadMore = byId('load-more');
 let cards = [];
@@ -57,7 +63,7 @@ let openCard;
 let detailScrollAnchor = 0;
 let detailBrowse;
 let artworkPointer;
-let artworkAnimation;
+let printingDrag;
 let suppressArtworkClick = false;
 let modeChangedInDialog = false;
 
@@ -153,8 +159,8 @@ function renderDetailCard() {
 }
 
 function renderOpenCard(expanded = false) {
-  artworkAnimation?.cancel();
-  artworkAnimation = undefined;
+  printingDrag?.dispose();
+  printingDrag = undefined;
   showCard(dialog, openCard, localTranslations, tagCatalog, { expanded });
   const card = openCard;
   const effects = detailContent.querySelector('.effects');
@@ -172,24 +178,37 @@ function renderPrintingStrip(card, effects) {
       'detail-printing-swipe-hint');
     hint.setAttribute('aria-hidden', 'true');
     artButton.append(hint);
+    printingDrag = bindPrintingDrag(artButton, printings, printings.indexOf(card), (variant, slide) => {
+      suppressArtworkClick = true;
+      selectPrinting(variant, { animateRim: true, slide });
+    });
   }
   const section = element('section', '', 'detail-printing');
   const heading = element('h3', `인쇄판 · ${printings.length}종`);
   heading.id = 'detail-printing-title';
   section.setAttribute('aria-labelledby', heading.id);
   const strip = element('div', '', 'detail-printing-strip');
+  const printingLabel = (variant, compact = false) => {
+    const number = printings.indexOf(variant) + 1;
+    return [compact ? `${number}번` : `인쇄판 ${number}`, variant.rarityCode,
+      ...new Set(variant.cardSets ?? []), previewLabel(variant)].filter(Boolean).join(' · ');
+  };
   for (const [index, variant] of printings.entries()) {
     const active = card === variant;
     const caption = variant.rarityCode || `${index + 1}번`;
-    const label = [`인쇄판 ${index + 1}`, variant.rarityCode,
-      ...new Set(variant.cardSets ?? []), previewLabel(variant)].filter(Boolean).join(' · ');
+    const label = printingLabel(variant);
     const button = element('button', '', 'detail-printing-option');
     button.type = 'button';
     button.setAttribute('aria-label', label);
     button.setAttribute('aria-pressed', String(active));
     button.title = label;
     button.append(artwork(variant, true), element('span', caption));
-    button.addEventListener('click', () => selectPrinting(variant));
+    if (active) {
+      const rim = element('span', '', 'detail-printing-rim');
+      rim.setAttribute('aria-hidden', 'true');
+      button.append(rim);
+    }
+    button.addEventListener('click', (event) => selectPrinting(variant, { animateRim: event.detail > 0 }));
     strip.append(button);
   }
   strip.addEventListener('keydown', (event) => {
@@ -203,14 +222,18 @@ function renderPrintingStrip(card, effects) {
   });
   const current = [card.rarityCode, ...new Set(card.cardSets ?? []), previewLabel(card)].filter(Boolean).join(' · ');
   section.append(heading, strip, element('p', current, 'detail-printing-current'));
+  const comparison = printingComparison(card, printings, printingLabel);
+  if (comparison) section.append(comparison);
   effects.append(section);
 }
 
-function selectPrinting(variant, direction = 0) {
+function selectPrinting(variant, { animateRim = false, slide } = {}) {
   if (variant === openCard) return;
   const { scrollTop } = detailContent;
   const strip = detailContent.querySelector('.detail-printing-strip');
   const { scrollLeft } = strip;
+  const from = animateRim && motionPreference.matches
+    ? strip.querySelector('.detail-printing-rim')?.getBoundingClientRect() : null;
   const expanded = detailContent.classList.contains('artwork-expanded');
   const focusWasInContent = detailContent.contains(document.activeElement);
   detailBrowse.printing = variant;
@@ -221,17 +244,22 @@ function selectPrinting(variant, direction = 0) {
   newStrip.scrollLeft = scrollLeft;
   const selected = newStrip.querySelector('[aria-pressed="true"]');
   const artButton = detailContent.querySelector('.detail-art-toggle');
-  if (!direction) selected.focus({ preventScroll: true });
+  if (!slide) selected.focus({ preventScroll: true });
   else if (focusWasInContent) (artButton ?? selected).focus({ preventScroll: true });
-  if (!artworkMotion.matches) return;
-  if (direction) {
-    artworkAnimation = artButton?.querySelector('.art').animate([
-      { opacity: .55, translate: `${direction * 20}px` }, { opacity: 1, translate: '0px' },
-    ], { duration: 180, easing: 'cubic-bezier(.23, 1, .32, 1)' });
-  } else {
-    const frames = [{ opacity: .55, transform: 'scale(.96)' }, { opacity: 1, transform: 'scale(1)' }];
-    selected.querySelector('.art').animate(frames, { duration: 180, easing: 'ease-out' });
-    artButton?.querySelector('.art').animate(frames, { duration: 180, easing: 'ease-out' });
+  if (!motionPreference.matches) return;
+  if (from) {
+    const rim = selected.querySelector('.detail-printing-rim');
+    const to = rim.getBoundingClientRect();
+    rim.animate([
+      { transform: `translate(${from.left - to.left}px, ${from.top - to.top}px)` },
+      { transform: 'none' },
+    ], { duration: motionTiming.selection, easing: easeOut });
+  }
+  if (slide) {
+    printingDrag?.arrive(slide);
+  } else if (animateRim) {
+    const frames = [{ opacity: .65 }, { opacity: 1 }];
+    artButton?.querySelector('.art').animate(frames, { duration: motionTiming.printing, easing: easeOut });
   }
 }
 
@@ -417,45 +445,64 @@ function updateFilters(control) {
 
 function renderActiveFilters() {
   const previousFocus = document.activeElement;
-  const focusIndex = [...activeFilters.children].indexOf(previousFocus);
+  const previousButtons = [...activeFilters.children];
+  const focusIndex = previousButtons.indexOf(previousFocus);
+  const existing = new Map(previousButtons.map((button) => [button.dataset.filter, button]));
+  let detailedFilters = 0;
+
+  function filterButton(key, text, onClick) {
+    const reset = key === 'reset';
+    let button = existing.get(key);
+    if (!button) {
+      button = element('button', '', reset ? 'filter-reset' : 'filter-chip');
+      button.type = 'button';
+      button.dataset.filter = key;
+      button.addEventListener('click', onClick);
+    }
+    const label = reset ? text : `${text} ×`;
+    if (button.textContent !== label) {
+      button.textContent = label;
+      if (!reset) button.setAttribute('aria-label', `${text} 해제`);
+    }
+    return button;
+  }
+
   const buttons = filters.flatMap((control, index) => {
     const value = control.value.trim();
     const defaultValue = filterDefaults[control.name] ?? '';
     if (value === defaultValue) return [];
+    if (advancedFilters.contains(control)) detailedFilters += 1;
     const label = control.selectedOptions?.[0]?.textContent ?? value;
-    const text = `${filterLabels[index]}: ${label}`;
-    const button = element('button', `${text} ×`, 'filter-chip');
-    button.type = 'button';
-    button.setAttribute('aria-label', `${text} 해제`);
-    button.addEventListener('click', () => {
+    return [filterButton(control.name, `${filterLabels[index]}: ${label}`, () => {
       control.value = defaultValue;
       updateFilters(control);
-    });
-    return [button];
+    })];
   });
   if (includePreviews.checked) {
-    const previewChip = element('button', '선공개 카드 포함 ×', 'filter-chip');
-    previewChip.type = 'button';
-    previewChip.setAttribute('aria-label', '선공개 카드 포함 해제');
-    previewChip.addEventListener('click', () => {
+    buttons.push(filterButton('previews', '선공개 카드 포함', () => {
       includePreviews.checked = false;
       updateFilters(includePreviews);
-    });
-    buttons.push(previewChip);
+    }));
   }
   if (buttons.length) {
-    const reset = element('button', '모두 초기화', 'filter-reset');
-    reset.type = 'button';
-    reset.addEventListener('click', () => {
+    buttons.push(filterButton('reset', '모두 초기화', () => {
       includePreviews.checked = false;
       for (const control of filters) control.value = filterDefaults[control.name] ?? '';
       updateFilters();
-    });
-    buttons.push(reset);
+    }));
   }
-  activeFilters.replaceChildren(...buttons);
+  for (const button of previousButtons) {
+    if (!buttons.includes(button)) button.remove();
+  }
+  for (const [index, button] of buttons.entries()) {
+    const current = activeFilters.children[index];
+    if (current !== button) activeFilters.insertBefore(button, current ?? null);
+  }
   activeFilters.hidden = !buttons.length;
-  if (focusIndex >= 0) {
+  const countText = detailedFilters ? `${detailedFilters}개 적용` : '';
+  if (advancedCount.textContent !== countText) advancedCount.textContent = countText;
+  advancedCount.hidden = !detailedFilters;
+  if (focusIndex >= 0 && !activeFilters.contains(previousFocus)) {
     (buttons[Math.min(focusIndex, buttons.length - 1)] ?? status).focus({ preventScroll: true });
   }
 }
@@ -604,12 +651,19 @@ if (typeof IntersectionObserver === 'function') {
   });
 }
 includePreviews.addEventListener('change', () => updateFilters(includePreviews));
+advancedFilters.querySelector('summary').addEventListener('click', (event) => {
+  advancedFilters.toggleAttribute('data-pointer-motion', event.detail > 0 && motionPreference.matches);
+});
 byId('library-tag-guide').addEventListener('click', () => {
-  tagSearch.closest('details').open = true;
+  advancedFilters.removeAttribute('data-pointer-motion');
+  advancedFilters.open = true;
   tagSearch.focus();
 });
 loadMore.addEventListener('click', appendCards);
 refresh.addEventListener('click', load);
+bindGlassPress(dialog.querySelector('.detail-close'));
+bindGlassPress(detailPrevious, detailNavigation, { refraction: false });
+bindGlassPress(detailNext, detailNavigation, { refraction: false });
 detailPrevious.addEventListener('click', () => moveDetailCard(-1));
 detailNext.addEventListener('click', () => moveDetailCard(1));
 dialog.addEventListener('keydown', (event) => {
@@ -633,61 +687,26 @@ detailContent.addEventListener('scroll', () => {
 detailContent.addEventListener('pointerdown', (event) => {
   suppressArtworkClick = false;
   if (event.pointerType === 'touch' && !event.isPrimary) {
-    finishArtworkDrag();
+    artworkPointer = undefined;
     return;
   }
-  if (!event.isPrimary || event.pointerType !== 'touch') return;
+  if (!event.isPrimary || event.pointerType !== 'touch' || detailContent.classList.contains('artwork-expanded')) return;
   const artwork = event.target.closest('.detail-art-toggle, #detail-content > .art');
   if (!artwork) return;
-  const expanded = detailContent.classList.contains('artwork-expanded');
-  const printings = expanded ? printingsByNumber.get(openCard?.cardNumber) : null;
-  const art = printings?.length > 1 ? artwork.querySelector('.art') : null;
-  artworkPointer = { id: event.pointerId, x: event.clientX, y: event.clientY, expanded, printings, art,
-    offset: 0, dragged: false };
+  artworkPointer = { id: event.pointerId, x: event.clientX, y: event.clientY };
 });
-detailContent.addEventListener('pointermove', (event) => {
-  const pointer = artworkPointer;
-  if (pointer?.id !== event.pointerId || !pointer.art) return;
-  const dx = event.clientX - pointer.x;
-  const dy = event.clientY - pointer.y;
-  if (!pointer.dragged && (Math.abs(dx) < 10 || Math.abs(dx) < Math.abs(dy) * 1.5)) return;
-  if (!pointer.dragged) artworkAnimation?.cancel();
-  pointer.dragged = true;
-  if (!artworkMotion.matches) return;
-  pointer.offset = Math.max(-36, Math.min(36, dx * .42));
-  pointer.art.style.translate = `${pointer.offset}px`;
-}, { passive: true });
-
-function finishArtworkDrag() {
-  const pointer = artworkPointer;
-  artworkPointer = undefined;
-  if (!pointer?.art) return;
-  pointer.art.style.removeProperty('translate');
-  if (pointer.offset && artworkMotion.matches) {
-    artworkAnimation = pointer.art.animate([{ translate: `${pointer.offset}px` }, { translate: '0px' }],
-      { duration: 150, easing: 'cubic-bezier(.23, 1, .32, 1)' });
-  }
-}
 
 detailContent.addEventListener('pointercancel', (event) => {
-  if (event.pointerId === artworkPointer?.id) finishArtworkDrag();
+  if (event.pointerId === artworkPointer?.id) artworkPointer = undefined;
 });
 detailContent.addEventListener('pointerup', (event) => {
   const pointer = artworkPointer;
   if (event.pointerId !== pointer?.id) return;
+  artworkPointer = undefined;
   const direction = artworkSwipeDirection(event.clientX - pointer.x, event.clientY - pointer.y);
-  suppressArtworkClick = Boolean(direction || pointer.dragged);
-  if (pointer.art && direction && pointer.art.isConnected) {
-    const { printings } = pointer;
-    const variant = printings[printings.indexOf(openCard) + direction];
-    if (variant) {
-      artworkPointer = undefined;
-      selectPrinting(variant, direction);
-      return;
-    }
-  }
-  finishArtworkDrag();
-  if (direction && !pointer.expanded) moveDetailCard(direction);
+  if (!direction) return;
+  suppressArtworkClick = true;
+  moveDetailCard(direction);
 });
 detailContent.addEventListener('click', (event) => {
   if (!suppressArtworkClick || event.detail === 0) return;
@@ -706,8 +725,8 @@ dialog.addEventListener('close', () => {
   const focusedId = detailBrowse?.opener.dataset.cardId;
   detailBrowse = undefined;
   artworkPointer = undefined;
-  artworkAnimation?.cancel();
-  artworkAnimation = undefined;
+  printingDrag?.dispose();
+  printingDrag = undefined;
   suppressArtworkClick = false;
   openCard = undefined;
   if (modeChangedInDialog) {

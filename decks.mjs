@@ -1,6 +1,7 @@
 import { readBrowsePage, saveBrowseState } from './browse-state.mjs';
 import { deckCardCount, deckEventName, deckListParams, deckSummary, deckTitle, element, formatDeckDate, groups, oshiNames } from './deck-view.mjs?v=deck-card-filter';
 import { bindTranslationToggle } from './translation-view.mjs';
+import { easeOut, motionTiming } from './ui-motion.mjs';
 
 const byId = (id) => document.getElementById(id);
 const search = byId('deck-search');
@@ -145,7 +146,7 @@ function animateRankSelection(from, button) {
   rankAnimation = rankIndicator.animate([
     { transform: `translate(${from.left - to.left}px, ${from.top - to.top}px) scale(${from.width / to.width}, ${from.height / to.height})` },
     { transform: 'none' },
-  ], { duration: 180, easing: 'cubic-bezier(.23, 1, .32, 1)' });
+  ], { duration: motionTiming.selection, easing: easeOut });
   rankAnimation.onfinish = clearRankAnimation;
 }
 

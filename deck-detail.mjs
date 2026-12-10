@@ -2,7 +2,7 @@ import { findPrinting } from './card-printing.mjs';
 import { bindCardModal } from './card-modal.mjs';
 import { deckEventName, deckListParams, deckSummary, deckTitle, element, groups } from './deck-view.mjs?v=deck-card-filter';
 import { loadCardData, loadLocalTranslations, translatedField } from './card-data.mjs?v=card-printings';
-import { clearCardDetailPresentation, showCard, translationText } from './card-dialog.mjs?v=archive-detail';
+import { clearCardDetailPresentation, showCard, translationText } from './card-dialog.mjs?v=artwork-resize';
 import { bindTranslationToggle } from './translation-view.mjs';
 
 const status = document.getElementById('deck-status');

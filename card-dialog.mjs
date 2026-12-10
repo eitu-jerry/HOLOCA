@@ -1,3 +1,4 @@
+import { bindArtworkResize } from './artwork-resize.mjs';
 import { previewLabel } from './card-previews.mjs';
 import { translatedField } from './card-data.mjs?v=effect-colors';
 import { tagHighlightPattern } from './card-tags.mjs';
@@ -471,6 +472,7 @@ function showDetailArtwork(dialog, card, name, originalOnly, initiallyExpanded) 
   const toggle = element('button', '', 'detail-art-toggle');
   toggle.type = 'button';
   toggle.dataset.rarity = card.rarityCode?.trim().toUpperCase() ?? '';
+  const hasFoil = toggle.dataset.rarity && toggle.dataset.rarity !== 'C' && toggle.dataset.rarity !== 'U';
   const object = element('span', '', 'detail-art-object');
   const hint = element('span', originalOnly ? '拡大' : '확대', 'detail-art-hint');
   hint.setAttribute('aria-hidden', 'true');
@@ -484,8 +486,15 @@ function showDetailArtwork(dialog, card, name, originalOnly, initiallyExpanded) 
   }
 
   const canTilt = matchMedia('(any-hover: hover) and (any-pointer: fine) and (prefers-reduced-motion: no-preference)');
+  const touchFoil = matchMedia('(pointer: coarse) and (prefers-reduced-motion: no-preference)');
+  toggle.addEventListener('pointerenter', (event) => {
+    if (hasFoil && canTilt.matches && (event.pointerType === 'mouse' || event.pointerType === 'pen')) {
+      toggle.dataset.foilPlaying = 'hover';
+    }
+  });
   toggle.addEventListener('pointermove', (event) => {
-    if (!canTilt.matches || (event.pointerType !== 'mouse' && event.pointerType !== 'pen')) return;
+    if (!canTilt.matches || toggle.hasAttribute('data-artwork-resizing') ||
+        (event.pointerType !== 'mouse' && event.pointerType !== 'pen')) return;
     const { left, top, width, height } = toggle.getBoundingClientRect();
     if (!width || !height) return;
     const x = Math.max(-1, Math.min(1, (event.clientX - left) * 2 / width - 1));
@@ -494,8 +503,12 @@ function showDetailArtwork(dialog, card, name, originalOnly, initiallyExpanded) 
     toggle.style.setProperty('--card-pointer-y', y);
     toggle.setAttribute('data-tilting', '');
   });
-  toggle.addEventListener('pointerleave', resetTilt);
-  toggle.addEventListener('pointercancel', resetTilt);
+  function finishHover() {
+    resetTilt();
+    if (toggle.dataset.foilPlaying === 'hover') delete toggle.dataset.foilPlaying;
+  }
+  toggle.addEventListener('pointerleave', finishHover);
+  toggle.addEventListener('pointercancel', finishHover);
   const content = dialog.querySelector('#detail-content');
   function setExpanded(expanded) {
     content.classList.toggle('artwork-expanded', expanded);
@@ -504,9 +517,15 @@ function showDetailArtwork(dialog, card, name, originalOnly, initiallyExpanded) 
     hint.textContent = expanded ? (originalOnly ? '縮小' : '축소') : (originalOnly ? '拡大' : '확대');
   }
   setExpanded(initiallyExpanded);
-  toggle.addEventListener('click', () => {
+  const resize = bindArtworkResize(content, toggle, object, setExpanded);
+  toggle.addEventListener('click', (event) => {
+    const expanded = !content.classList.contains('artwork-expanded');
+    resize(expanded, event);
     resetTilt();
-    setExpanded(!content.classList.contains('artwork-expanded'));
+    if (hasFoil && touchFoil.matches && event.detail > 0) {
+      if (expanded) toggle.dataset.foilPlaying = 'touch';
+      else delete toggle.dataset.foilPlaying;
+    }
   });
   return toggle;
 }

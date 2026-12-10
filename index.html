@@ -9,8 +9,8 @@
   <link rel="preconnect" href="https://hololive-official-cardgame.com">
   <link rel="preconnect" href="https://raw.githubusercontent.com" crossorigin>
   <link rel="stylesheet" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
-  <link rel="stylesheet" href="./styles.css?v=artwork-swipe">
-  <script type="module" src="./app.mjs?v=artwork-swipe"></script>
+  <link rel="stylesheet" href="./styles.css?v=artwork-resize">
+  <script type="module" src="./app.mjs?v=artwork-resize"></script>
 </head>
 <body class="library-page">
   <a class="skip-link" href="#main-content">본문으로 건너뛰기</a>
@@ -45,8 +45,8 @@
                 <label class="library-preview-filter"><input id="library-include-previews" type="checkbox" disabled> 선공개 카드 포함</label>
                 <button id="library-tag-guide" class="filter-reset" type="button" disabled>태그 보유·참조</button>
               </div>
-              <details class="library-advanced">
-                <summary>상세 필터</summary>
+              <details id="library-advanced" class="library-advanced">
+                <summary>상세 필터 <span id="library-advanced-count" class="library-advanced-count" hidden></span></summary>
                 <div class="library-advanced-controls">
                   <div class="product-controls">
                     <label>상품 종류<select id="product-type" name="productType" disabled>

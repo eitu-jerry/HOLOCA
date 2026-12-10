@@ -1,10 +1,11 @@
-import { artwork, clearCardDetailPresentation, showCard, translationText, types } from './card-dialog.mjs?v=archive-detail';
+import { artwork, clearCardDetailPresentation, showCard, translationText, types } from './card-dialog.mjs?v=artwork-resize';
 import { printingKey } from './card-printing.mjs';
 import { builderPrintingKey, previewDeckIssues, previewLabel } from './card-previews.mjs';
 import { bindCardModal } from './card-modal.mjs';
 import { element, groups } from './deck-view.mjs?v=type-review';
 import { loadBuilderCardData, loadSnapshot, prepareCards, readJson, searchKey } from './deck-builder-catalog.mjs?v=printing-audit';
 import { analyzeMainDeck, changeQuantity, createDeck, deckIssues, deckPrintings, deckText, groupTotal, orderedDeckNumbers, parseDeckText } from './deck-builder-model.mjs?v=combined-sort';
+import { easeOut, motionTiming } from './ui-motion.mjs';
 
 const byId = (id) => document.getElementById(id);
 const storagePrefix = 'holoca.builder.deck.v1.';
@@ -29,34 +30,20 @@ const deckTab = workspace.querySelector('.builder-switch [data-pane="deck"]');
 const layoutButtons = workspace.querySelectorAll('.builder-layout-actions button');
 const results = byId('builder-cards');
 const catalogScroll = byId('builder-catalog-scroll');
-const viewButtons = workspace.querySelectorAll('.builder-view-switch button');
+const viewSwitch = workspace.querySelector('.builder-view-switch');
+const viewButtons = viewSwitch.querySelectorAll('button');
 const dialog = byId('detail');
 const openModal = bindCardModal(dialog);
 const analyzeButton = byId('builder-analyze');
 const deckSort = byId('builder-deck-sort');
 const announcement = byId('builder-announcement');
-const feedbackMotion = matchMedia('(prefers-reduced-motion: no-preference)');
+const motionPreference = matchMedia('(prefers-reduced-motion: no-preference)');
 const copyButton = byId('copy-deck');
 const copyStatus = byId('copy-status');
 const copyText = byId('copy-text');
 const analysisDialog = byId('deck-analysis');
 const more = byId('builder-more');
 const tournamentData = readJson('./data/tournament-decks.json', { cache: 'no-cache' });
-const foilObserver = typeof IntersectionObserver === 'function' ? new IntersectionObserver((entries) => {
-  for (const { target, intersectionRatio } of entries) {
-    target.toggleAttribute('data-foil-visible', intersectionRatio >= .15);
-  }
-}, { threshold: .15 }) : null;
-workspace.addEventListener('animationstart', (event) => {
-  if (event.animationName !== 'detail-foil-travel' || event.pseudoElement !== '::before') return;
-  if (!event.target.closest('.builder-art-button[data-foil-visible]')) return;
-  // Use the document timeline so a card entering the view joins the current cycle.
-  for (const animation of event.target.getAnimations({ subtree: true })) {
-    if (animation.animationName === 'detail-foil-travel' || animation.animationName === 'detail-foil-glow') {
-      animation.startTime = 0;
-    }
-  }
-});
 let deck;
 let cards = [];
 let matches = [];
@@ -163,15 +150,7 @@ function cardPreview(card, label, remove) {
   preview.setAttribute('aria-haspopup', 'dialog');
   preview.dataset.rarity = rarity;
   preview.append(artwork(card, true));
-  if (card.image && rarity && rarity !== 'C' && rarity !== 'U') foilObserver?.observe(preview);
   return preview;
-}
-
-function replaceCardPreviews(container, ...children) {
-  if (foilObserver) {
-    for (const preview of container.querySelectorAll('.builder-art-button[data-rarity]')) foilObserver.unobserve(preview);
-  }
-  container.replaceChildren(...children);
 }
 
 function openCard(card, opener, remove) {
@@ -274,8 +253,7 @@ let feedbackAnimation;
 let quantityBadge;
 let markedQuantities = [];
 const feedbackIn = { opacity: 1, transform: 'translateY(0)' };
-const feedbackOut = { opacity: 0, transform: 'translateY(16px)' };
-const feedbackTiming = { duration: 200, easing: 'cubic-bezier(.23, 1, .32, 1)' };
+const feedbackOut = { opacity: 0, transform: 'translateY(12px)' };
 
 function markQuantity(control) {
   control.dataset.quantityChanged = '';
@@ -301,11 +279,13 @@ function clearFeedback() {
   delete announcement.dataset.visible;
   const from = feedbackAnimation?.playState === 'running' ? feedbackPosition() : feedbackIn;
   feedbackAnimation?.cancel();
-  if (!feedbackMotion.matches) {
+  if (!motionPreference.matches) {
     announcement.replaceChildren();
     return;
   }
-  const exit = announcement.animate([from, feedbackOut], { ...feedbackTiming, fill: 'forwards' });
+  const exit = announcement.animate([from, feedbackOut], {
+    duration: motionTiming.toastOut, easing: easeOut, fill: 'forwards',
+  });
   feedbackAnimation = exit;
   exit.onfinish = () => {
     if (feedbackAnimation !== exit) return;
@@ -320,21 +300,23 @@ function showFeedback(...content) {
   clearQuantityMarks();
   let from = feedbackOut;
   if (announcement.hasAttribute('data-visible')) {
-    from = { opacity: .85, transform: 'translateY(10px)' };
+    from = { opacity: .85, transform: 'translateY(6px)' };
   } else if (feedbackAnimation) {
     from = feedbackPosition();
   }
   feedbackAnimation?.cancel();
   announcement.replaceChildren(...content);
   announcement.dataset.visible = '';
-  feedbackAnimation = feedbackMotion.matches
-    ? announcement.animate([from, feedbackIn], { ...feedbackTiming, fill: 'backwards' })
+  feedbackAnimation = motionPreference.matches
+    ? announcement.animate([from, feedbackIn], {
+      duration: motionTiming.toastIn, easing: easeOut, fill: 'backwards',
+    })
     : undefined;
   feedbackTimer = setTimeout(clearFeedback, 2800);
 }
 
-feedbackMotion.addEventListener('change', () => {
-  if (feedbackMotion.matches) return;
+motionPreference.addEventListener('change', () => {
+  if (motionPreference.matches) return;
   feedbackAnimation?.cancel();
   feedbackAnimation = undefined;
   if (!announcement.hasAttribute('data-visible')) announcement.replaceChildren();
@@ -489,7 +471,7 @@ function renderDeck() {
     }
     return section;
   });
-  replaceCardPreviews(byId('deck-sections'), ...sections);
+  byId('deck-sections').replaceChildren(...sections);
   deckTab.textContent = `내 덱 · ${counts.join(' · ')}`;
   const status = byId('deck-check');
   status.textContent = report.complete ? '기본 구성 충족' : '수량 또는 카드 구성을 확인하세요.';
@@ -562,7 +544,7 @@ function renderCatalog(limit = pageSize) {
   byId('catalog-status').textContent = catalogUnavailable ? '카드 목록을 불러오지 못했어요. 새로고침해 주세요.'
     : matches.length ? `카드 ${matches.length.toLocaleString('ko')}개` : '검색 결과가 없어요. 검색어나 필터를 바꿔 보세요.';
   if (snapshotOnly) byId('catalog-status').append(' · 저장된 목록 · 확인된 종류와 색상으로 필터링');
-  replaceCardPreviews(results);
+  results.replaceChildren();
   visibleCount = 0;
   while (visibleCount < Math.min(limit, matches.length)) appendMatches();
   more.hidden = visibleCount >= matches.length;
@@ -712,7 +694,8 @@ nameInput.addEventListener('input', () => {
   clearCopy();
 });
 for (const control of viewButtons) {
-  control.addEventListener('click', () => {
+  control.addEventListener('click', (event) => {
+    viewSwitch.toggleAttribute('data-pointer-motion', event.detail > 0 && motionPreference.matches);
     results.dataset.view = control.dataset.view;
     catalogScroll.scrollTop = 0;
     for (const toggle of viewButtons) {
