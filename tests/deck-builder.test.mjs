@@ -2,10 +2,31 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { hasUnlimitedCopies } from '../deck-builder-catalog.mjs';
-import { analyzeMainDeck, cardGroup, changeQuantity, createDeck, deckIssues, deckText, orderedDeckNumbers } from '../deck-builder-model.mjs';
+import { analyzeMainDeck, cardGroup, changeQuantity, createDeck, deckIssues, deckText, orderedDeckNumbers, parseDeckText } from '../deck-builder-model.mjs';
 
 const data = JSON.parse(readFileSync(new URL('../data/tournament-decks.json', import.meta.url)));
 const deck = (source) => createDeck('test', source);
+
+test('restores a copied deck with its name, sections and quantities', () => {
+  const original = deck(data.decks[0]);
+  original.name = '[연습] 다른 기기의 덱';
+  const notes = new Map([[Object.keys(original.main_deck)[0], new Set(['선공개 · 12/18 발매'])]]);
+  const text = deckText(original, notes).replaceAll('\n', '\r\n');
+  const imported = parseDeckText('new-id', `\r\n${text}\r\n`);
+  const { oshi_cards, main_deck, cheer_deck, name } = original;
+  assert.deepEqual(imported, { id: 'new-id', name, oshi_cards, main_deck, cheer_deck });
+  assert.deepEqual(parseDeckText('test', deckText(deck())), deck());
+});
+
+test('rejects malformed, truncated or oversized lists without importing a partial deck', () => {
+  const text = '내 덱\n[오시 홀로멤 1장]\nhSD01-001 ×1\n[메인 덱 2장]\nhSD01-002 ×2\n[엘 덱 0장]';
+  for (const input of ['', 'ZUA9A', text.replace('[엘 덱 0장]', ''),
+    text.replace('×2', '×1'), text.replace('hSD01-002', '__proto__'),
+    text.replace('×2', '×0'), text.replace('×2', '×2\nhSD01-002 ×2'),
+    text.replace('덱 2장', '덱 99999장').replace('×2', '×99999')]) {
+    assert.equal(parseDeckText('test', input), null);
+  }
+});
 
 test('routes oshi, cheer, Holomem and support cards to their groups', () => {
   assert.equal(cardGroup('oshiCharacter'), 'oshi_cards');
@@ -196,8 +217,30 @@ test('orders Holomem by Bloom stage and support with LIMITED last, then by card 
     ['h-12', { cardTypeCode: 'supportStaffLimited' }],
   ]);
   draft.main_deck = Object.fromEntries([...cards.keys(), 'h-0'].map((number) => [number, 1]));
-  assert.deepEqual(orderedDeckNumbers(draft, 'main_deck', cards), [
+  assert.deepEqual(orderedDeckNumbers(draft, 'main_deck', cards, 'bloom'), [
     'h-8', 'h-10', 'h-5', 'h-2', 'h-3', 'h-11', 'h-4', 'h-1', 'h-12', 'h-0',
   ]);
   assert.deepEqual(orderedDeckNumbers(draft, 'oshi_cards', cards), []);
+});
+
+test('defaults to Bloom stage then Holomem name and keeps the individual sort options', () => {
+  const draft = deck();
+  const cards = new Map([
+    ['h-1', { cardTypeCode: 'supportEventLimited' }],
+    ['h-2', { cardTypeCode: 'character', bloomLevelCode: 'first', translations: { ja: { name: '熱千めら' } } }],
+    ['h-7', { cardTypeCode: 'character', bloomLevelCode: 'debut', translations: { ja: { name: 'シオリ・ノヴェラ' } } }],
+    ['h-4', { cardTypeCode: 'character', bloomLevelCode: 'second', translations: { ja: { name: 'シオリ・ノヴェラ' } } }],
+    ['h-5', { cardTypeCode: 'character', bloomLevelCode: 'debut', translations: { ja: { name: '熱千めら' } } }],
+    ['h-6', { cardTypeCode: 'supportTool' }],
+  ]);
+  draft.main_deck = Object.fromEntries([...cards.keys(), 'h-0'].map((number) => [number, 1]));
+  assert.deepEqual(orderedDeckNumbers(draft, 'main_deck', cards), [
+    'h-7', 'h-5', 'h-2', 'h-4', 'h-6', 'h-1', 'h-0',
+  ]);
+  assert.deepEqual(orderedDeckNumbers(draft, 'main_deck', cards, 'bloom'), [
+    'h-5', 'h-7', 'h-2', 'h-4', 'h-6', 'h-1', 'h-0',
+  ]);
+  assert.deepEqual(orderedDeckNumbers(draft, 'main_deck', cards, 'holomem'), [
+    'h-7', 'h-4', 'h-5', 'h-2', 'h-6', 'h-1', 'h-0',
+  ]);
 });

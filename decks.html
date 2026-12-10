@@ -6,8 +6,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>대회 덱 · 홀로카 카드 라이브러리</title>
   <link rel="stylesheet" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
-  <link rel="stylesheet" href="./styles.css?v=deck-ledger">
-  <script type="module" src="./decks.mjs?v=deck-ledger"></script>
+  <link rel="stylesheet" href="./styles.css?v=rank-motion">
+  <script type="module" src="./decks.mjs?v=rank-motion"></script>
 </head>
 <body>
   <a class="skip-link" href="#main-content">본문으로 건너뛰기</a>
@@ -38,6 +38,7 @@
           <input id="deck-card" name="card" type="hidden">
         </div>
         <div class="deck-rank-options" role="group" aria-label="빠른 순위 선택">
+          <span class="deck-rank-indicator" aria-hidden="true" hidden></span>
           <button class="secondary" type="button" data-rank="" aria-pressed="true" disabled>전체</button>
           <button class="secondary" type="button" data-rank="1" aria-pressed="false" disabled>우승</button>
           <button class="secondary" type="button" data-rank="top4" aria-pressed="false" disabled>상위 4위 <span>(1–4위)</span></button>

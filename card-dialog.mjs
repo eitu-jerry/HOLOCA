@@ -453,7 +453,7 @@ export function clearCardDetailPresentation(dialog) {
   dialog.querySelector('#detail-content').classList.remove('detail-ready', 'artwork-expanded');
 }
 
-function showDetailArtwork(dialog, card, name, originalOnly) {
+function showDetailArtwork(dialog, card, name, originalOnly, initiallyExpanded) {
   const frame = artwork({ ...card, name }, false, originalOnly);
   if (!card.image) return frame;
 
@@ -471,8 +471,6 @@ function showDetailArtwork(dialog, card, name, originalOnly) {
   const toggle = element('button', '', 'detail-art-toggle');
   toggle.type = 'button';
   toggle.dataset.rarity = card.rarityCode?.trim().toUpperCase() ?? '';
-  toggle.setAttribute('aria-label', enlarge);
-  toggle.setAttribute('aria-expanded', 'false');
   const object = element('span', '', 'detail-art-object');
   const hint = element('span', originalOnly ? '拡大' : '확대', 'detail-art-hint');
   hint.setAttribute('aria-hidden', 'true');
@@ -498,17 +496,22 @@ function showDetailArtwork(dialog, card, name, originalOnly) {
   });
   toggle.addEventListener('pointerleave', resetTilt);
   toggle.addEventListener('pointercancel', resetTilt);
-  toggle.addEventListener('click', () => {
-    resetTilt();
-    const expanded = dialog.querySelector('#detail-content').classList.toggle('artwork-expanded');
+  const content = dialog.querySelector('#detail-content');
+  function setExpanded(expanded) {
+    content.classList.toggle('artwork-expanded', expanded);
     toggle.setAttribute('aria-expanded', String(expanded));
     toggle.setAttribute('aria-label', expanded ? shrink : enlarge);
     hint.textContent = expanded ? (originalOnly ? '縮小' : '축소') : (originalOnly ? '拡大' : '확대');
+  }
+  setExpanded(initiallyExpanded);
+  toggle.addEventListener('click', () => {
+    resetTilt();
+    setExpanded(!content.classList.contains('artwork-expanded'));
   });
   return toggle;
 }
 
-export function showCard(dialog, card, translations, tagCatalog) {
+export function showCard(dialog, card, translations, tagCatalog, { expanded = false } = {}) {
   const originalOnly = !translationEnabled();
   const title = dialog.querySelector('#detail-title');
   title.replaceChildren(translationText('span', card.nameEntry));
@@ -575,7 +578,7 @@ export function showCard(dialog, card, translations, tagCatalog) {
     effects.append(reveal);
   }
   clearCardDetailPresentation(dialog);
-  const image = showDetailArtwork(dialog, card, title.textContent, originalOnly);
+  const image = showDetailArtwork(dialog, card, title.textContent, originalOnly, expanded);
   const content = dialog.querySelector('#detail-content');
   content.classList.add('detail-ready');
   content.replaceChildren(image, meta, effects);

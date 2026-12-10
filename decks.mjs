@@ -9,6 +9,10 @@ const card = byId('deck-card');
 const rankDetail = byId('deck-rank-detail');
 const rankDetails = byId('deck-rank-details');
 const rankButtons = [...document.querySelectorAll('[data-rank]')];
+const rankIndicator = document.querySelector('.deck-rank-indicator');
+const rankOptions = rankIndicator.parentElement;
+const rankMotion = matchMedia('(prefers-reduced-motion: no-preference) and (forced-colors: none)');
+let rankAnimation;
 const rankRanges = new Map([
   ['top4', [1, 4]],
   ['5-8', [5, 8]],
@@ -122,15 +126,45 @@ async function load() {
   }
 }
 
-function updateRank(value) {
+function clearRankAnimation() {
+  rankAnimation?.cancel();
+  rankAnimation = undefined;
+  rankIndicator.hidden = true;
+}
+
+function animateRankSelection(from, button) {
+  const to = button.getBoundingClientRect();
+  const group = rankOptions.getBoundingClientRect();
+  Object.assign(rankIndicator.style, {
+    left: `${to.left - group.left}px`,
+    top: `${to.top - group.top}px`,
+    width: `${to.width}px`,
+    height: `${to.height}px`,
+  });
+  rankIndicator.hidden = false;
+  rankAnimation = rankIndicator.animate([
+    { transform: `translate(${from.left - to.left}px, ${from.top - to.top}px) scale(${from.width / to.width}, ${from.height / to.height})` },
+    { transform: 'none' },
+  ], { duration: 180, easing: 'cubic-bezier(.23, 1, .32, 1)' });
+  rankAnimation.onfinish = clearRankAnimation;
+}
+
+function updateRank(value, pointerButton) {
+  const previous = rankButtons.find((button) => button.dataset.rank === rank.value);
+  const from = pointerButton && previous && previous !== pointerButton && rankMotion.matches
+    ? (rankAnimation ? rankIndicator : previous).getBoundingClientRect()
+    : null;
+  if (value !== rank.value || !pointerButton) clearRankAnimation();
   rank.value = value;
   page = 1;
   render();
+  if (from) animateRankSelection(from, pointerButton);
 }
 
 for (const button of rankButtons) {
-  button.addEventListener('click', () => updateRank(button.dataset.rank));
+  button.addEventListener('click', (event) => updateRank(button.dataset.rank, event.detail > 0 ? button : null));
 }
+rankMotion.addEventListener('change', clearRankAnimation);
 rankDetail.addEventListener('change', () => updateRank(rankDetail.value));
 search.addEventListener('input', () => { page = 1; render(); });
 byId('deck-card-clear').addEventListener('click', () => {

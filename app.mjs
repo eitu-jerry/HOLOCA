@@ -6,9 +6,9 @@ import {
 import { cardTagRelations } from './card-tags.mjs';
 import { loadLibraryCardData } from './card-data.mjs?v=printing-audit';
 import { japanDate, previewLabel } from './card-previews.mjs';
-import { featuredBoosters, libraryEmptyMessage } from './library-browse.mjs';
+import { artworkSwipeDirection, featuredBoosters, libraryEmptyMessage } from './library-browse.mjs?v=artwork-swipe';
 import { deckSummary, deckTitle, recentDeckAdoption } from './deck-view.mjs?v=card-adoption';
-import { artwork, cardSections, showCard, translationText, types } from './card-dialog.mjs?v=archive-detail';
+import { artwork, cardSections, showCard, translationText, types } from './card-dialog.mjs?v=artwork-swipe';
 import { normalizeKoreanCardTerms } from './korean-card-terms.mjs?v=effect-colors';
 import { bindTranslationToggle, translationEnabled } from './translation-view.mjs';
 
@@ -32,6 +32,7 @@ const detailPosition = byId('detail-position');
 const detailNavigation = detailPosition.parentElement;
 const detailPrevious = byId('detail-previous');
 const detailNext = byId('detail-next');
+const artworkMotion = matchMedia('(prefers-reduced-motion: no-preference)');
 const cardList = byId('cards');
 const loadMore = byId('load-more');
 let cards = [];
@@ -56,6 +57,7 @@ let openCard;
 let detailScrollAnchor = 0;
 let detailBrowse;
 let artworkPointer;
+let artworkAnimation;
 let suppressArtworkClick = false;
 let modeChangedInDialog = false;
 
@@ -150,8 +152,10 @@ function renderDetailCard() {
   detailContent.scrollTop = 0;
 }
 
-function renderOpenCard() {
-  showCard(dialog, openCard, localTranslations, tagCatalog);
+function renderOpenCard(expanded = false) {
+  artworkAnimation?.cancel();
+  artworkAnimation = undefined;
+  showCard(dialog, openCard, localTranslations, tagCatalog, { expanded });
   const card = openCard;
   const effects = detailContent.querySelector('.effects');
   renderPrintingStrip(card, effects);
@@ -161,6 +165,14 @@ function renderOpenCard() {
 function renderPrintingStrip(card, effects) {
   const printings = printingsByNumber.get(card.cardNumber) ?? [];
   if (printings.length < 2) return;
+  const artButton = detailContent.querySelector('.detail-art-toggle');
+  if (artButton) {
+    const count = `${printings.indexOf(card) + 1}/${printings.length}`;
+    const hint = element('span', translationEnabled() ? `인쇄판 ${count} · 좌우로 밀기` : `別版 ${count} · 左右にスワイプ`,
+      'detail-printing-swipe-hint');
+    hint.setAttribute('aria-hidden', 'true');
+    artButton.append(hint);
+  }
   const section = element('section', '', 'detail-printing');
   const heading = element('h3', `인쇄판 · ${printings.length}종`);
   heading.id = 'detail-printing-title';
@@ -177,24 +189,7 @@ function renderPrintingStrip(card, effects) {
     button.setAttribute('aria-pressed', String(active));
     button.title = label;
     button.append(artwork(variant, true), element('span', caption));
-    button.addEventListener('click', () => {
-      if (active) return;
-      const { scrollTop } = detailContent;
-      const { scrollLeft } = strip;
-      detailBrowse.printing = variant;
-      openCard = variant;
-      renderOpenCard();
-      detailContent.scrollTop = scrollTop;
-      const newStrip = detailContent.querySelector('.detail-printing-strip');
-      newStrip.scrollLeft = scrollLeft;
-      const selected = newStrip.querySelector('[aria-pressed="true"]');
-      selected.focus({ preventScroll: true });
-      if (matchMedia('(prefers-reduced-motion: no-preference)').matches) {
-        const frames = [{ opacity: .55, transform: 'scale(.96)' }, { opacity: 1, transform: 'scale(1)' }];
-        selected.querySelector('.art').animate(frames, { duration: 180, easing: 'ease-out' });
-        detailContent.querySelector('.detail-art-toggle .art')?.animate(frames, { duration: 180, easing: 'ease-out' });
-      }
-    });
+    button.addEventListener('click', () => selectPrinting(variant));
     strip.append(button);
   }
   strip.addEventListener('keydown', (event) => {
@@ -209,6 +204,35 @@ function renderPrintingStrip(card, effects) {
   const current = [card.rarityCode, ...new Set(card.cardSets ?? []), previewLabel(card)].filter(Boolean).join(' · ');
   section.append(heading, strip, element('p', current, 'detail-printing-current'));
   effects.append(section);
+}
+
+function selectPrinting(variant, direction = 0) {
+  if (variant === openCard) return;
+  const { scrollTop } = detailContent;
+  const strip = detailContent.querySelector('.detail-printing-strip');
+  const { scrollLeft } = strip;
+  const expanded = detailContent.classList.contains('artwork-expanded');
+  const focusWasInContent = detailContent.contains(document.activeElement);
+  detailBrowse.printing = variant;
+  openCard = variant;
+  renderOpenCard(expanded);
+  detailContent.scrollTop = scrollTop;
+  const newStrip = detailContent.querySelector('.detail-printing-strip');
+  newStrip.scrollLeft = scrollLeft;
+  const selected = newStrip.querySelector('[aria-pressed="true"]');
+  const artButton = detailContent.querySelector('.detail-art-toggle');
+  if (!direction) selected.focus({ preventScroll: true });
+  else if (focusWasInContent) (artButton ?? selected).focus({ preventScroll: true });
+  if (!artworkMotion.matches) return;
+  if (direction) {
+    artworkAnimation = artButton?.querySelector('.art').animate([
+      { opacity: .55, translate: `${direction * 20}px` }, { opacity: 1, translate: '0px' },
+    ], { duration: 180, easing: 'cubic-bezier(.23, 1, .32, 1)' });
+  } else {
+    const frames = [{ opacity: .55, transform: 'scale(.96)' }, { opacity: 1, transform: 'scale(1)' }];
+    selected.querySelector('.art').animate(frames, { duration: 180, easing: 'ease-out' });
+    artButton?.querySelector('.art').animate(frames, { duration: 180, easing: 'ease-out' });
+  }
 }
 
 function loadTournamentDecks() {
@@ -608,19 +632,62 @@ detailContent.addEventListener('scroll', () => {
 }, { passive: true });
 detailContent.addEventListener('pointerdown', (event) => {
   suppressArtworkClick = false;
-  if (!event.isPrimary || event.pointerType !== 'touch' ||
-      !event.target.closest('.detail-art-toggle, .art')) return;
-  artworkPointer = { id: event.pointerId, x: event.clientX, y: event.clientY };
+  if (event.pointerType === 'touch' && !event.isPrimary) {
+    finishArtworkDrag();
+    return;
+  }
+  if (!event.isPrimary || event.pointerType !== 'touch') return;
+  const artwork = event.target.closest('.detail-art-toggle, #detail-content > .art');
+  if (!artwork) return;
+  const expanded = detailContent.classList.contains('artwork-expanded');
+  const printings = expanded ? printingsByNumber.get(openCard?.cardNumber) : null;
+  const art = printings?.length > 1 ? artwork.querySelector('.art') : null;
+  artworkPointer = { id: event.pointerId, x: event.clientX, y: event.clientY, expanded, printings, art,
+    offset: 0, dragged: false };
 });
-detailContent.addEventListener('pointercancel', () => { artworkPointer = undefined; });
-detailContent.addEventListener('pointerup', (event) => {
-  if (event.pointerId !== artworkPointer?.id) return;
-  const dx = event.clientX - artworkPointer.x;
-  const dy = event.clientY - artworkPointer.y;
+detailContent.addEventListener('pointermove', (event) => {
+  const pointer = artworkPointer;
+  if (pointer?.id !== event.pointerId || !pointer.art) return;
+  const dx = event.clientX - pointer.x;
+  const dy = event.clientY - pointer.y;
+  if (!pointer.dragged && (Math.abs(dx) < 10 || Math.abs(dx) < Math.abs(dy) * 1.5)) return;
+  if (!pointer.dragged) artworkAnimation?.cancel();
+  pointer.dragged = true;
+  if (!artworkMotion.matches) return;
+  pointer.offset = Math.max(-36, Math.min(36, dx * .42));
+  pointer.art.style.translate = `${pointer.offset}px`;
+}, { passive: true });
+
+function finishArtworkDrag() {
+  const pointer = artworkPointer;
   artworkPointer = undefined;
-  if (Math.abs(dx) < 45 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
-  suppressArtworkClick = true;
-  moveDetailCard(dx < 0 ? 1 : -1);
+  if (!pointer?.art) return;
+  pointer.art.style.removeProperty('translate');
+  if (pointer.offset && artworkMotion.matches) {
+    artworkAnimation = pointer.art.animate([{ translate: `${pointer.offset}px` }, { translate: '0px' }],
+      { duration: 150, easing: 'cubic-bezier(.23, 1, .32, 1)' });
+  }
+}
+
+detailContent.addEventListener('pointercancel', (event) => {
+  if (event.pointerId === artworkPointer?.id) finishArtworkDrag();
+});
+detailContent.addEventListener('pointerup', (event) => {
+  const pointer = artworkPointer;
+  if (event.pointerId !== pointer?.id) return;
+  const direction = artworkSwipeDirection(event.clientX - pointer.x, event.clientY - pointer.y);
+  suppressArtworkClick = Boolean(direction || pointer.dragged);
+  if (pointer.art && direction && pointer.art.isConnected) {
+    const { printings } = pointer;
+    const variant = printings[printings.indexOf(openCard) + direction];
+    if (variant) {
+      artworkPointer = undefined;
+      selectPrinting(variant, direction);
+      return;
+    }
+  }
+  finishArtworkDrag();
+  if (direction && !pointer.expanded) moveDetailCard(direction);
 });
 detailContent.addEventListener('click', (event) => {
   if (!suppressArtworkClick || event.detail === 0) return;
@@ -632,13 +699,15 @@ bindTranslationToggle(() => {
   renderTagOptions();
   if (dialog.open && openCard) {
     modeChangedInDialog = true;
-    renderOpenCard();
+    renderOpenCard(detailContent.classList.contains('artwork-expanded'));
   } else render();
 });
 dialog.addEventListener('close', () => {
   const focusedId = detailBrowse?.opener.dataset.cardId;
   detailBrowse = undefined;
   artworkPointer = undefined;
+  artworkAnimation?.cancel();
+  artworkAnimation = undefined;
   suppressArtworkClick = false;
   openCard = undefined;
   if (modeChangedInDialog) {

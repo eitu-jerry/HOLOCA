@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { featuredBoosters, libraryEmptyMessage } from '../library-browse.mjs';
+import { artworkSwipeDirection, featuredBoosters, libraryEmptyMessage } from '../library-browse.mjs';
+
+test('artwork swipes distinguish horizontal gestures from taps and scrolling', () => {
+  assert.equal(artworkSwipeDirection(-58, 12), 1);
+  assert.equal(artworkSwipeDirection(58, 12), -1);
+  assert.equal(artworkSwipeDirection(35, 0), 0);
+  assert.equal(artworkSwipeDirection(60, 45), 0);
+});
 
 test('features the highest released booster and the highest upcoming booster separately', () => {
   const card = (cardNumber, preview, image = 'cover.png') => ({

@@ -1,5 +1,5 @@
 import { printingKey } from './card-printing.mjs';
-import { deckTitle, groups } from './deck-view.mjs?v=type-review';
+import { deckTitle, groups, oshiNames } from './deck-view.mjs?v=type-review';
 
 export function cardGroup(type) {
   if (type === 'oshiCharacter') return 'oshi_cards';
@@ -65,6 +65,12 @@ function mainDeckType(card) {
 
 const mainDeckTypeOrder = { holomem: 0, support: 1, unknown: 2 };
 const bloomOrder = { debut: 0, first: 1, second: 2, spot: 3 };
+const holomemNameOrder = new Intl.Collator('ko');
+
+function holomemName(card) {
+  const original = card.translations?.ja?.name;
+  return (oshiNames(original)[0] || original || card.name || '').trim();
+}
 
 function mainDeckSubgroup(card, type) {
   if (type === 'holomem') return bloomOrder[card.bloomLevelCode] ?? 4;
@@ -72,7 +78,7 @@ function mainDeckSubgroup(card, type) {
   return 0;
 }
 
-export function orderedDeckNumbers(deck, group, cardsByNumber) {
+export function orderedDeckNumbers(deck, group, cardsByNumber, sort = 'bloom-holomem') {
   const numbers = Object.keys(deck[group]).sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
   if (group === 'main_deck') {
     numbers.sort((a, b) => {
@@ -80,8 +86,17 @@ export function orderedDeckNumbers(deck, group, cardsByNumber) {
       const second = cardsByNumber.get(b);
       const firstType = mainDeckType(first);
       const secondType = mainDeckType(second);
-      return mainDeckTypeOrder[firstType] - mainDeckTypeOrder[secondType] ||
-        mainDeckSubgroup(first, firstType) - mainDeckSubgroup(second, secondType);
+      const typeOrder = mainDeckTypeOrder[firstType] - mainDeckTypeOrder[secondType];
+      if (typeOrder) return typeOrder;
+      const subgroupOrder = mainDeckSubgroup(first, firstType) - mainDeckSubgroup(second, secondType);
+      const compareNames = sort === 'holomem' || (sort === 'bloom-holomem' && subgroupOrder === 0);
+      if (compareNames && firstType === 'holomem') {
+        const firstName = holomemName(first);
+        const secondName = holomemName(second);
+        const nameOrder = Number(!firstName) - Number(!secondName) || holomemNameOrder.compare(firstName, secondName);
+        if (nameOrder) return nameOrder;
+      }
+      return subgroupOrder;
     });
   }
   return numbers;
@@ -123,10 +138,13 @@ export function deckIssues(deck, expectedGroups, unlimitedCopies = new Set()) {
   return report;
 }
 
+const previewNotice = '선공개 카드 포함 · 연습용';
+const unconfirmedNotice = '공식 목록 대조 대기 카드 포함';
+
 export function deckText(deck, previewIssues = new Map()) {
   const labels = [...previewIssues.values()].flatMap((entries) => [...entries]);
-  const notice = labels.some((label) => label.startsWith('선공개')) ? '선공개 카드 포함 · 연습용'
-    : labels.length ? '공식 목록 대조 대기 카드 포함' : '';
+  const notice = labels.some((label) => label.startsWith('선공개')) ? previewNotice
+    : labels.length ? unconfirmedNotice : '';
   return [deck.name || '새 덱', ...(notice ? [notice] : []), ...groups.map(([key, label]) => [
     `[${label} ${groupTotal(deck[key])}장]`,
     ...Object.entries(deck[key]).sort(([a], [b]) => a.localeCompare(b, 'en', { numeric: true }))
@@ -135,4 +153,32 @@ export function deckText(deck, previewIssues = new Map()) {
         return `${number} ×${count}${labels?.size ? ` (${[...labels].join(', ')})` : ''}`;
       }),
   ].join('\n'))].join('\n\n');
+}
+
+export function parseDeckText(id, text) {
+  const lines = text.split(/\r\n?|\n/).map((line) => line.trim()).filter(Boolean);
+  const [name] = lines;
+  if (!name) return null;
+  const deck = createDeck(id);
+  deck.name = name;
+  let index = [previewNotice, unconfirmedNotice].includes(lines[1]) ? 2 : 1;
+  // The editor renders one tile per copy. Bound the number created by pasted input.
+  let capacity = 1000;
+  for (const [key, label] of groups) {
+    const header = lines[index++]?.match(/^\[(.+) (\d+)장\]$/u);
+    if (header?.[1] !== label) return null;
+    let remaining = Number(header[2]);
+    if (remaining > capacity) return null;
+    capacity -= remaining;
+    while (remaining > 0) {
+      const row = lines[index++]?.match(/^(h[A-Z]+\d*-\d+) ×(\d+)(?: \(.+\))?$/u);
+      if (!row) return null;
+      const [, number, quantity] = row;
+      const count = Number(quantity);
+      if (!count || count > remaining || Object.hasOwn(deck[key], number)) return null;
+      deck[key][number] = count;
+      remaining -= count;
+    }
+  }
+  return index === lines.length ? deck : null;
 }

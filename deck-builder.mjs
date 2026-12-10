@@ -4,7 +4,7 @@ import { builderPrintingKey, previewDeckIssues, previewLabel } from './card-prev
 import { bindCardModal } from './card-modal.mjs';
 import { element, groups } from './deck-view.mjs?v=type-review';
 import { loadBuilderCardData, loadSnapshot, prepareCards, readJson, searchKey } from './deck-builder-catalog.mjs?v=printing-audit';
-import { analyzeMainDeck, changeQuantity, createDeck, deckIssues, deckPrintings, deckText, groupTotal, orderedDeckNumbers } from './deck-builder-model.mjs?v=deck-stage-sort';
+import { analyzeMainDeck, changeQuantity, createDeck, deckIssues, deckPrintings, deckText, groupTotal, orderedDeckNumbers, parseDeckText } from './deck-builder-model.mjs?v=combined-sort';
 
 const byId = (id) => document.getElementById(id);
 const storagePrefix = 'holoca.builder.deck.v1.';
@@ -14,6 +14,11 @@ const bloomLabels = { debut: 'Debut', first: '1st', second: '2nd', spot: 'Spot' 
 const savedDecks = new Map();
 const unsavedDecks = new Set();
 const picker = byId('saved-decks');
+const importButton = byId('open-deck-import');
+const importDialog = byId('deck-import-dialog');
+const importInput = byId('deck-import-text');
+const importError = byId('deck-import-error');
+const importStatus = byId('import-status');
 const nameInput = byId('builder-name');
 const search = byId('builder-search');
 const type = byId('builder-type');
@@ -28,6 +33,12 @@ const viewButtons = workspace.querySelectorAll('.builder-view-switch button');
 const dialog = byId('detail');
 const openModal = bindCardModal(dialog);
 const analyzeButton = byId('builder-analyze');
+const deckSort = byId('builder-deck-sort');
+const announcement = byId('builder-announcement');
+const feedbackMotion = matchMedia('(prefers-reduced-motion: no-preference)');
+const copyButton = byId('copy-deck');
+const copyStatus = byId('copy-status');
+const copyText = byId('copy-text');
 const analysisDialog = byId('deck-analysis');
 const more = byId('builder-more');
 const tournamentData = readJson('./data/tournament-decks.json', { cache: 'no-cache' });
@@ -220,8 +231,9 @@ function printingCount(group, number, printing) {
 }
 
 function setQuantity(group, number, delta, printing) {
-  const previous = deck[group][number] ?? 0;
+  let previous;
   edit((next) => {
+    previous = next[group][number] ?? 0;
     if (group === 'oshi_cards' && delta > 0) {
       next.oshi_cards = {};
       if (next.printings) delete next.printings.oshi_cards;
@@ -236,30 +248,97 @@ function setQuantity(group, number, delta, printing) {
     ? translationText('strong', changed.nameEntry)
     : element('strong', changed?.name ?? number);
   const action = count === previous ? '선택됨' : count > previous ? '추가' : '제거';
-  showFeedback(name, element('span', `${action} · 현재 ${count}장`));
-  const counter = byId(`deck-${group}`).querySelector('.builder-count');
-  if (matchMedia('(prefers-reduced-motion: no-preference)').matches) {
-    counter.animate([{ transform: 'scale(1.13)' }, { transform: 'scale(1)' }], { duration: 220, easing: 'ease-out' });
+  const printingTotal = printingCount(group, number, printing);
+  const detail = printingTotal === count ? `현재 ${count}장` : `이 인쇄판 ${printingTotal}장 · 전체 ${count}장`;
+  showFeedback(name, element('span', `${action} · ${detail}`));
+  const section = byId(`deck-${group}`);
+  const tile = [...section.querySelectorAll('.builder-line')].findLast((item) =>
+    item.dataset.number === number && item.dataset.printing === (printing ?? ''));
+  if (tile) {
+    quantityBadge = element('span', `${printingTotal}장`, 'builder-quantity-badge');
+    quantityBadge.setAttribute('aria-hidden', 'true');
+    tile.append(quantityBadge);
+  } else {
+    markQuantity(section.querySelector('.builder-count'));
   }
   for (const add of results.querySelectorAll(`.builder-add[data-group="${group}"]`)) {
     if (group === 'oshi_cards' || add.dataset.number === number) {
       add.textContent = addLabel(group, printingCount(group, add.dataset.number, add.dataset.printing || null));
+      if (add.dataset.number === number && add.dataset.printing === (printing ?? '')) markQuantity(add);
     }
   }
 }
 
 let feedbackTimer;
+let feedbackAnimation;
+let quantityBadge;
+let markedQuantities = [];
+const feedbackIn = { opacity: 1, transform: 'translateY(0)' };
+const feedbackOut = { opacity: 0, transform: 'translateY(16px)' };
+const feedbackTiming = { duration: 200, easing: 'cubic-bezier(.23, 1, .32, 1)' };
+
+function markQuantity(control) {
+  control.dataset.quantityChanged = '';
+  markedQuantities.push(control);
+}
+
+function clearQuantityMarks() {
+  quantityBadge?.remove();
+  quantityBadge = undefined;
+  for (const control of markedQuantities) delete control.dataset.quantityChanged;
+  markedQuantities = [];
+}
+
+function feedbackPosition() {
+  const { opacity, transform } = getComputedStyle(announcement);
+  return { opacity, transform };
+}
 
 function clearFeedback() {
   clearTimeout(feedbackTimer);
-  byId('builder-announcement').replaceChildren();
+  clearQuantityMarks();
+  if (!announcement.hasAttribute('data-visible')) return;
+  delete announcement.dataset.visible;
+  const from = feedbackAnimation?.playState === 'running' ? feedbackPosition() : feedbackIn;
+  feedbackAnimation?.cancel();
+  if (!feedbackMotion.matches) {
+    announcement.replaceChildren();
+    return;
+  }
+  const exit = announcement.animate([from, feedbackOut], { ...feedbackTiming, fill: 'forwards' });
+  feedbackAnimation = exit;
+  exit.onfinish = () => {
+    if (feedbackAnimation !== exit) return;
+    announcement.replaceChildren();
+    exit.cancel();
+    feedbackAnimation = undefined;
+  };
 }
 
 function showFeedback(...content) {
-  clearFeedback();
-  byId('builder-announcement').append(...content);
+  clearTimeout(feedbackTimer);
+  clearQuantityMarks();
+  let from = feedbackOut;
+  if (announcement.hasAttribute('data-visible')) {
+    from = { opacity: .85, transform: 'translateY(10px)' };
+  } else if (feedbackAnimation) {
+    from = feedbackPosition();
+  }
+  feedbackAnimation?.cancel();
+  announcement.replaceChildren(...content);
+  announcement.dataset.visible = '';
+  feedbackAnimation = feedbackMotion.matches
+    ? announcement.animate([from, feedbackIn], { ...feedbackTiming, fill: 'backwards' })
+    : undefined;
   feedbackTimer = setTimeout(clearFeedback, 2800);
 }
+
+feedbackMotion.addEventListener('change', () => {
+  if (feedbackMotion.matches) return;
+  feedbackAnimation?.cancel();
+  feedbackAnimation = undefined;
+  if (!announcement.hasAttribute('data-visible')) announcement.replaceChildren();
+});
 
 function cardKind(card, group, unlimited = card?.unlimitedCopies) {
   const level = bloomLabels[card?.bloomLevelCode];
@@ -300,6 +379,8 @@ function findDeckCard(number, printing) {
 
 function deckTile(group, number, printing) {
   const item = element('li', '', 'builder-line');
+  item.dataset.number = number;
+  item.dataset.printing = printing ?? '';
   const card = findDeckCard(number, printing) ?? { name: cardsByNumber.get(number)?.name ?? number, cardNumber: number };
   const remove = () => {
     if (!item.isConnected) return;
@@ -375,6 +456,7 @@ function renderAnalysis() {
 
 function renderDeck() {
   const report = deckIssues(deck, cardGroups, unlimitedCopies);
+  const sort = deckSort.querySelector('input:checked').value;
   const counts = [];
   const sections = groups.map(([key, label, target]) => {
     const total = groupTotal(deck[key]);
@@ -399,7 +481,7 @@ function renderDeck() {
     }
     if (total) {
       const rows = element('ul', '', 'builder-lines');
-      const numbers = orderedDeckNumbers(deck, key, cardsByNumber);
+      const numbers = orderedDeckNumbers(deck, key, cardsByNumber, sort);
       rows.append(...numbers.flatMap((number) =>
         deckPrintings(deck, key, number).flatMap(([printing, count]) =>
           Array.from({ length: count }, () => deckTile(key, number, printing)))));
@@ -420,12 +502,18 @@ function renderDeck() {
     ? '선공개 카드가 포함된 연습용 덱입니다.' : '공식 목록 대조 대기 카드가 포함되어 있습니다.';
   analyzeButton.disabled = false;
   if (analysisDialog.open) renderAnalysis();
-  byId('copy-deck').disabled = !groups.some(([key]) => groupTotal(deck[key]));
+  copyButton.disabled = !groups.some(([key]) => groupTotal(deck[key]));
 }
 
+let copyTimer;
+let copyRequest = 0;
+
 function clearCopy() {
-  byId('copy-status').textContent = '';
-  byId('copy-text').hidden = true;
+  copyRequest += 1;
+  clearTimeout(copyTimer);
+  delete copyButton.dataset.copied;
+  copyStatus.textContent = '';
+  copyText.hidden = true;
 }
 
 function addLabel(group, count) {
@@ -535,14 +623,17 @@ async function loadCatalog() {
   }
 }
 
+function showImportStatus(message) {
+  importStatus.hidden = false;
+  importStatus.textContent = message;
+}
+
 async function initialize() {
   const last = loadSavedDecks();
   const params = new URLSearchParams(location.search);
   const code = params.get('from')?.trim().toUpperCase();
   if (code) {
-    const notice = byId('import-status');
-    notice.hidden = false;
-    notice.textContent = '대회 덱 구성을 복사하는 중…';
+    showImportStatus('대회 덱 구성을 복사하는 중…');
     const data = await tournamentData.catch(() => null);
     const source = data?.decks.find((entry) => entry.code === code);
     if (source) {
@@ -552,16 +643,41 @@ async function initialize() {
       const url = new URL(location.href);
       url.search = params.toString();
       history.replaceState(history.state, '', url);
-      notice.textContent = '대회 덱을 내 덱에 복사했어요. 수량을 바꿔 나만의 덱을 만들어 보세요.';
+      showImportStatus('대회 덱을 내 덱에 복사했어요. 수량을 바꿔 나만의 덱을 만들어 보세요.');
       selectPane('deck');
       return;
-    } else {
-      notice.textContent = data ? '대회 덱을 찾을 수 없어요. 대회 덱 목록에서 다시 선택해 주세요.'
-        : '대회 덱을 불러오지 못했어요. 페이지를 새로고침해 주세요.';
     }
+    showImportStatus(data ? '대회 덱을 찾을 수 없어요. 대회 덱 목록에서 다시 선택해 주세요.'
+      : '대회 덱을 불러오지 못했어요. 페이지를 새로고침해 주세요.');
   }
   openDeck(savedDecks.get(last) || savedDecks.values().next().value || createDeck(crypto.randomUUID()));
 }
+
+importButton.addEventListener('click', () => importDialog.showModal());
+importInput.addEventListener('input', () => {
+  importInput.removeAttribute('aria-invalid');
+  importError.textContent = '';
+});
+byId('deck-import-form').addEventListener('submit', (event) => {
+  event.preventDefault();
+  const next = parseDeckText(crypto.randomUUID(), importInput.value);
+  if (!next) {
+    importInput.setAttribute('aria-invalid', 'true');
+    importError.textContent = '덱 목록을 읽을 수 없어요. ‘덱 목록 복사’로 복사한 텍스트 전체를 붙여넣어 주세요.';
+    importInput.focus();
+    return;
+  }
+  openDeck(next);
+  if (cards.length) renderCatalog(Math.max(pageSize, visibleCount));
+  selectPane('deck');
+  if (workspace.dataset.layout === 'catalog') setLayout('deck');
+  showImportStatus('붙여넣은 목록을 새 덱으로 열었어요.');
+  importInput.value = '';
+  importInput.removeAttribute('aria-invalid');
+  importError.textContent = '';
+  importDialog.close();
+  byId('deck-editor-title').focus();
+});
 
 for (const control of layoutButtons) {
   control.addEventListener('click', () => {
@@ -622,20 +738,27 @@ analyzeButton.addEventListener('click', () => {
   renderAnalysis();
   analysisDialog.showModal();
 });
-byId('copy-deck').addEventListener('click', async () => {
+deckSort.addEventListener('change', renderDeck);
+copyButton.addEventListener('click', async () => {
+  clearCopy();
+  const request = copyRequest;
   const text = deckText(deck, previewDeckIssues(deck, findDeckCard));
-  const status = byId('copy-status');
   try {
     await navigator.clipboard.writeText(text);
-    showFeedback('덱 목록을 복사했어요.');
+    if (request !== copyRequest) return;
+    copyButton.dataset.copied = '';
+    copyStatus.textContent = '덱 목록을 복사했어요.';
+    copyTimer = setTimeout(clearCopy, 2800);
   } catch {
-    const field = byId('copy-text');
-    field.hidden = false;
-    field.value = text;
-    field.focus();
-    field.select();
-    status.textContent = '선택된 덱 목록을 복사해 주세요.';
+    if (request !== copyRequest) return;
+    copyText.hidden = false;
+    copyText.value = text;
+    copyText.focus();
+    copyText.select();
+    copyStatus.textContent = '선택된 덱 목록을 복사해 주세요.';
   }
 });
 await initialize();
+importButton.disabled = false;
+deckSort.disabled = false;
 await loadCatalog();
