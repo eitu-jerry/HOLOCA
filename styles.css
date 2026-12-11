@@ -2528,3 +2528,50 @@ input::placeholder { color: var(--muted); opacity: 1; }
 .builder-rule-note summary { cursor: pointer; width: fit-content; color: var(--paper-link); }
 .builder-rule-note p { margin: .2rem 0 0; }
 .detail-printing-option:is(:hover, :focus-visible) { border-color: var(--accent); }
+
+/* Deck library and explicit saves */
+.builder-page #open-account { color: var(--accent); white-space: nowrap; }
+.builder-page .builder-intro { padding-block: 1.25rem .95rem; margin-bottom: 0; }
+.builder-page .save-bar, .save-actions, .decision-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+  align-items: center;
+}
+.builder-page .save-bar { justify-content: space-between; margin-block: .7rem 1rem; }
+.save-actions, .decision-actions { justify-content: end; }
+#save-status { margin: 0; overflow-wrap: anywhere; }
+#save-status[data-state="dirty"] { color: var(--accent); }
+#save-status[data-state="error"], #delete-deck:enabled { color: var(--builder-error); }
+.builder-page .save-primary { background: var(--accent); color: var(--canvas); border-color: transparent; font-weight: 800; }
+#save-deck { min-width: 5.5rem; }
+.builder-page .save-primary:enabled:hover { background: #c4f4e5; }
+#deck-decision { width: min(28rem, 100% - 2rem); border-radius: .45rem; }
+#decision-title { margin: 0; font-size: var(--text-heading); }
+#decision-description { color: var(--muted); font-size: var(--text-label); }
+.decision-actions { margin-top: 1.25rem; }
+#deck-decision [value="delete"] { color: var(--canvas); background: var(--builder-error); }
+@media (max-width: 58rem) {
+  .builder-page .bar { flex-wrap: wrap; padding-block-start: .4rem; }
+  .builder-page .site-nav { width: 100%; order: 1; }
+  .builder-page .site-nav a { flex-grow: 1; justify-content: center; }
+}
+@media (max-width: 46rem) {
+  .builder-page .builder-intro { grid-template-columns: minmax(0, 1fr); gap: .65rem; padding-block: 1rem .75rem; }
+  .builder-intro > div:first-child { display: flex; align-items: baseline; justify-content: space-between; }
+  .builder-intro > div:first-child p { font-size: var(--text-meta); }
+  .builder-page .builder-deck-picker { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: .4rem; }
+  .builder-page .save-actions { width: 100%; gap: .4rem; }
+  .builder-page :is(.builder-deck-picker,.save-actions) .secondary { padding-inline: .5rem; font-size: var(--text-meta); }
+  .save-actions button { flex: auto; }
+  #save-deck { min-width: 3.5rem; }
+}
+@media (max-width: 26rem) {
+  .builder-page .builder-deck-picker { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .builder-deck-picker label { grid-column: 1 / -1; grid-template-columns: auto minmax(0, 1fr); align-items: center; }
+  .builder-page .save-actions { display: grid; grid-template-columns: auto auto 1fr auto; }
+  .builder-page .save-actions button { padding-inline: .22rem; }
+}
+@media (max-width: 22rem) {
+  .builder-page .save-actions { grid-template-columns: 1fr 1fr; }
+}

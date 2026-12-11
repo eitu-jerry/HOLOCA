@@ -1,0 +1,74 @@
+[aria-controls="account-dialog"][data-connected="true"] {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+#account-dialog {
+  width: min(30rem, calc(100% - 2rem));
+  padding: clamp(1rem, 4vw, 1.4rem);
+  font-size: var(--text-label);
+  word-break: keep-all;
+  border-radius: .5rem;
+}
+#account-dialog .dialog-top {
+  display: flex;
+  align-items: center;
+  gap: .75rem;
+  padding-bottom: .8rem;
+  border-bottom: 1px solid var(--line);
+}
+#account-title:focus { outline: 0; }
+#account-dialog p { margin: 0; }
+.account-body, .account-body form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: .95rem;
+}
+.account-body { padding-top: 1rem; }
+.account-body input { width: 100%; font-family: var(--catalog-mono); }
+.account-actions { display: flex; flex-wrap: wrap; gap: .55rem; }
+.account-actions button { flex: 1 0 auto; max-width: 100%; }
+.account-primary {
+  background: var(--accent);
+  color: var(--paper-ink);
+  border-color: var(--accent);
+}
+.account-primary:hover:not(:disabled) { background: var(--paper); }
+.account-note, .account-warning, .account-error, .account-message {
+  font-size: var(--text-meta);
+}
+.account-note { color: var(--muted); padding-top: .9rem; border-top: 1px solid var(--line); }
+.account-message, .account-devices strong { color: var(--accent); }
+.account-warning { color: var(--paper); }
+.account-error { color: var(--builder-error); }
+#account-dialog :is(.account-message, .account-error):not(:empty) { margin-top: .85rem; }
+.account-code {
+  display: block;
+  padding: 1.15rem .4rem;
+  border-block-start: .23rem solid var(--accent);
+  background: var(--paper);
+  color: var(--paper-ink);
+  font: 750 clamp(1rem, 4.8vw, 1.55rem) var(--catalog-mono);
+  text-align: center;
+  user-select: all;
+  -webkit-user-select: all;
+}
+.account-qr {
+  justify-self: center;
+  width: min(100%, 16rem);
+  height: auto;
+  image-rendering: pixelated;
+}
+.account-expiry { text-align: center; color: var(--accent); font-variant-numeric: tabular-nums; }
+.account-devices { list-style: none; padding: 0; margin: 0; }
+.account-devices li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: .65rem;
+  padding: .7rem 0;
+  border-bottom: 1px solid var(--line);
+}
+.account-devices li:first-child { padding-top: 0; }
+.account-devices :is(button, strong) { flex: none; }
+.account-devices small { display: block; color: var(--muted); font-size: var(--text-tag); }

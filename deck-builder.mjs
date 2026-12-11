@@ -1,3 +1,4 @@
+import { mountEditor } from './deck-editor.mjs';
 import { artwork, clearCardDetailPresentation, showCard, translationText, types } from './card-dialog.mjs?v=artwork-resize';
 import { printingKey } from './card-printing.mjs';
 import { builderPrintingKey, previewDeckIssues, previewLabel } from './card-previews.mjs';
@@ -8,19 +9,13 @@ import { analyzeMainDeck, changeQuantity, createDeck, deckIssues, deckPrintings,
 import { easeOut, motionTiming } from './ui-motion.mjs';
 
 const byId = (id) => document.getElementById(id);
-const storagePrefix = 'holoca.builder.deck.v1.';
-const lastDeckKey = 'holoca.builder.last';
 const pageSize = 24;
 const bloomLabels = { debut: 'Debut', first: '1st', second: '2nd', spot: 'Spot' };
-const savedDecks = new Map();
-const unsavedDecks = new Set();
-const picker = byId('saved-decks');
 const importButton = byId('open-deck-import');
 const importDialog = byId('deck-import-dialog');
 const importInput = byId('deck-import-text');
 const importError = byId('deck-import-error');
 const importStatus = byId('import-status');
-const nameInput = byId('builder-name');
 const search = byId('builder-search');
 const type = byId('builder-type');
 const color = byId('builder-color');
@@ -56,75 +51,11 @@ let cardDetails;
 let catalogUnavailable = false;
 let snapshotOnly = false;
 
-function deckLabel(draft) {
-  return draft.name.trim() || '새 덱';
-}
-
-function isSavedDeck(value, id) {
-  return value?.id === id && typeof value.name === 'string' && groups.every(([key]) =>
-    value[key] && typeof value[key] === 'object' && !Array.isArray(value[key]) &&
-    Object.values(value[key]).every((count) => Number.isSafeInteger(count) && count > 0));
-}
-
-function loadSavedDecks() {
-  try {
-    for (const key of Object.keys(localStorage)) {
-      if (!key.startsWith(storagePrefix)) continue;
-      const id = key.slice(storagePrefix.length);
-      try {
-        const stored = JSON.parse(localStorage.getItem(key));
-        if (isSavedDeck(stored, id)) savedDecks.set(id, stored);
-      } catch {
-        // A single unreadable entry does not block other drafts.
-      }
-    }
-    return localStorage.getItem(lastDeckKey);
-  } catch {
-    return null;
-  }
-}
-
-function persist(next, writeDeck = true) {
+function renderDraft(next, nameOnly = false) {
   deck = next;
-  savedDecks.set(deck.id, deck);
-  const status = byId('save-status');
-  try {
-    if (writeDeck || unsavedDecks.has(deck.id)) {
-      localStorage.setItem(storagePrefix + deck.id, JSON.stringify(deck));
-      unsavedDecks.delete(deck.id);
-    }
-    localStorage.setItem(lastDeckKey, deck.id);
-    status.textContent = '';
-  } catch {
-    if (writeDeck) unsavedDecks.add(deck.id);
-    status.textContent = '저장할 수 없어요. 탭을 닫기 전에 덱 목록을 복사하세요.';
-  }
-}
-
-function latestDeck(draft) {
-  if (unsavedDecks.has(draft.id)) return draft;
-  try {
-    const latest = JSON.parse(localStorage.getItem(storagePrefix + draft.id));
-    if (isSavedDeck(latest, draft.id)) return latest;
-  } catch {
-    // Editing remains available in memory when storage is unavailable.
-  }
-  return draft;
-}
-
-function edit(apply) {
-  const next = structuredClone(latestDeck(deck));
-  apply(next);
-  persist(next);
-}
-
-function openDeck(next) {
-  const alreadySaved = savedDecks.has(next.id);
-  persist(latestDeck(next), !alreadySaved);
-  nameInput.value = deck.name;
-  picker.replaceChildren(...Array.from(savedDecks.values(), (draft) => new Option(deckLabel(draft), draft.id)));
-  picker.value = deck.id;
-  picker.disabled = nameInput.disabled = false;
+  clearCopy();
+  if (nameOnly) return;
+  if (cards.length) renderCatalog(Math.max(pageSize, visibleCount));
   const source = byId('builder-source');
   source.hidden = !deck.sourceCode;
   if (deck.sourceCode) {
@@ -133,7 +64,6 @@ function openDeck(next) {
   }
   renderDeck();
   clearFeedback();
-  clearCopy();
 }
 
 function button(text, classes, action, label) {
@@ -211,7 +141,7 @@ function printingCount(group, number, printing) {
 
 function setQuantity(group, number, delta, printing) {
   let previous;
-  edit((next) => {
+  editor.edit((next) => {
     previous = next[group][number] ?? 0;
     if (group === 'oshi_cards' && delta > 0) {
       next.oshi_cards = {};
@@ -610,8 +540,7 @@ function showImportStatus(message) {
   importStatus.textContent = message;
 }
 
-async function initialize() {
-  const last = loadSavedDecks();
+async function tournamentDraft() {
   const params = new URLSearchParams(location.search);
   const code = params.get('from')?.trim().toUpperCase();
   if (code) {
@@ -620,19 +549,14 @@ async function initialize() {
     const source = data?.decks.find((entry) => entry.code === code);
     if (source) {
       const images = await readJson('./data/deck-card-images.json').catch(() => ({}));
-      openDeck(createDeck(crypto.randomUUID(), source, images));
       params.delete('from');
       const url = new URL(location.href);
       url.search = params.toString();
       history.replaceState(history.state, '', url);
-      showImportStatus('대회 덱을 내 덱에 복사했어요. 수량을 바꿔 나만의 덱을 만들어 보세요.');
-      selectPane('deck');
-      return;
+      return createDeck(crypto.randomUUID(), source, images);
     }
-    showImportStatus(data ? '대회 덱을 찾을 수 없어요. 대회 덱 목록에서 다시 선택해 주세요.'
-      : '대회 덱을 불러오지 못했어요. 페이지를 새로고침해 주세요.');
+    return null;
   }
-  openDeck(savedDecks.get(last) || savedDecks.values().next().value || createDeck(crypto.randomUUID()));
 }
 
 importButton.addEventListener('click', () => importDialog.showModal());
@@ -640,7 +564,7 @@ importInput.addEventListener('input', () => {
   importInput.removeAttribute('aria-invalid');
   importError.textContent = '';
 });
-byId('deck-import-form').addEventListener('submit', (event) => {
+byId('deck-import-form').addEventListener('submit', async (event) => {
   event.preventDefault();
   const next = parseDeckText(crypto.randomUUID(), importInput.value);
   if (!next) {
@@ -649,8 +573,7 @@ byId('deck-import-form').addEventListener('submit', (event) => {
     importInput.focus();
     return;
   }
-  openDeck(next);
-  if (cards.length) renderCatalog(Math.max(pageSize, visibleCount));
+  if (!await editor.importDeck(next)) return;
   selectPane('deck');
   if (workspace.dataset.layout === 'catalog') setLayout('deck');
   showImportStatus('붙여넣은 목록을 새 덱으로 열었어요.');
@@ -676,23 +599,6 @@ for (const control of workspace.querySelectorAll('.builder-switch button')) {
     workspace.scrollIntoView({ block: 'start' });
   });
 }
-picker.addEventListener('change', () => {
-  openDeck(savedDecks.get(picker.value));
-  if (cards.length) renderCatalog();
-});
-byId('new-deck').addEventListener('click', () => {
-  openDeck(createDeck(crypto.randomUUID()));
-  byId('import-status').hidden = true;
-  if (cards.length) renderCatalog();
-  selectPane('deck');
-  if (workspace.dataset.layout === 'catalog') setLayout('deck');
-  nameInput.focus();
-});
-nameInput.addEventListener('input', () => {
-  edit((next) => { next.name = nameInput.value; });
-  picker.selectedOptions[0].textContent = deckLabel(deck);
-  clearCopy();
-});
 for (const control of viewButtons) {
   control.addEventListener('click', (event) => {
     viewSwitch.toggleAttribute('data-pointer-motion', event.detail > 0 && motionPreference.matches);
@@ -741,7 +647,18 @@ copyButton.addEventListener('click', async () => {
     copyStatus.textContent = '선택된 덱 목록을 복사해 주세요.';
   }
 });
-await initialize();
+const initialDeck = await tournamentDraft();
+const editor = mountEditor({
+  initialDeck, render: renderDraft,
+  showNew() {
+    selectPane('deck');
+    if (workspace.dataset.layout === 'catalog') setLayout('deck');
+  },
+});
+if (initialDeck) {
+  selectPane('deck');
+  showImportStatus('대회 덱을 열었습니다. 저장을 누르면 내 덱에 추가됩니다.');
+} else if (initialDeck === null) showImportStatus('대회 덱을 불러오지 못했습니다. 다시 시도해 주세요.');
 importButton.disabled = false;
 deckSort.disabled = false;
 await loadCatalog();

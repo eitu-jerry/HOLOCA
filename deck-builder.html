@@ -13,8 +13,9 @@
   <title>덱 빌더 · HOLOCA</title>
   <link rel="preconnect" href="https://hololive-official-cardgame.com">
   <link rel="stylesheet" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
-  <link rel="stylesheet" href="./styles.css?v=touch-motion">
-  <script type="module" src="./deck-builder.mjs?v=artwork-resize"></script>
+  <link rel="stylesheet" href="./styles.css?v=manual-save">
+  <link rel="stylesheet" href="./account.css">
+  <script type="module" src="./deck-builder.mjs?v=manual-save"></script>
 </head>
 <body class="builder-page">
   <a class="skip-link" href="#main-content">본문으로 건너뛰기</a>
@@ -28,6 +29,7 @@
         <a href="./news.html">소식·일정</a>
         <a href="./rules.html">게임 규칙</a>
       </nav>
+      <button id="open-account" class="secondary" type="button" aria-haspopup="dialog" disabled>내 HOLOCA</button>
     </div>
   </header>
   <main class="shell" id="main-content" tabindex="-1">
@@ -38,8 +40,17 @@
       </div>
       <div class="builder-deck-picker">
         <label>내 덱<select id="saved-decks" disabled></select></label>
-        <button id="new-deck" type="button" class="secondary">새 덱 만들기</button>
+        <button id="new-deck" disabled type="button" class="secondary">새 덱 만들기</button>
         <button id="open-deck-import" type="button" class="secondary" aria-haspopup="dialog" aria-controls="deck-import-dialog" disabled>덱 목록 붙여넣기</button>
+      </div>
+    </section>
+    <section class="save-bar" aria-label="덱 저장">
+      <p id="save-status" role="status" class="builder-save-status"></p>
+      <div class="save-actions">
+        <button type="button" class="secondary" id="delete-deck" disabled>덱 삭제</button>
+        <button type="button" class="secondary" id="revert-deck" disabled>변경 취소</button>
+        <button type="button" class="secondary" id="save-copy" disabled>다른 이름으로 저장</button>
+        <button type="button" class="secondary save-primary" id="save-deck" disabled>저장</button>
       </div>
     </section>
     <p id="import-status" class="builder-notice" role="status" hidden></p>
@@ -68,7 +79,6 @@
           </div>
           <label>덱 이름<input id="builder-name" maxlength="80" placeholder="새 덱" autocomplete="off" disabled></label>
           <a id="builder-source" target="_blank" rel="noopener noreferrer" hidden></a>
-          <p id="save-status" role="status" class="builder-save-status"></p>
         </div>
         <div id="deck-sections"></div>
         <div class="builder-deck-foot">
@@ -131,6 +141,14 @@
       <div><a href="https://hololive-official-cardgame.com/cardlist/">공식 카드 목록</a> · <a href="https://github.com/lichingchester/hololive-ocg-wiki">카드 데이터·보완 번역 출처</a></div>
     </div>
   </footer>
+  <dialog id="deck-decision" aria-labelledby="decision-title" aria-describedby="decision-description">
+    <form method="dialog">
+      <h2 id="decision-title"></h2>
+      <p id="decision-description"></p>
+      <label hidden>덱 이름<input id="decision-input" maxlength="80" autocomplete="off"></label>
+      <div class="decision-actions"></div>
+    </form>
+  </dialog>
   <dialog id="deck-import-dialog" closedby="closerequest" aria-labelledby="deck-import-title">
     <div class="dialog-top"><h2 id="deck-import-title">덱 목록 붙여넣기</h2><form method="dialog"><button type="submit" class="secondary">닫기</button></form></div>
     <form id="deck-import-form">

@@ -114,6 +114,11 @@ def export_news(path):
     path.write_text(json.dumps(fetch_news(), ensure_ascii=False) + "\n", encoding="utf-8")
 
 
+class LibraryServer(ThreadingHTTPServer):
+    # Chrome can request many ES modules at once when opening the deck editor.
+    request_queue_size = 64
+
+
 class Handler(SimpleHTTPRequestHandler):
     def do_GET(self):
         path = urlsplit(self.path).path
@@ -145,5 +150,5 @@ if __name__ == "__main__":
     if args.export_news:
         export_news(args.export_news)
     else:
-        with ThreadingHTTPServer(("127.0.0.1", 8000), partial(Handler, directory=ROOT)) as server:
+        with LibraryServer(("127.0.0.1", 8000), partial(Handler, directory=ROOT)) as server:
             server.serve_forever()

@@ -81,9 +81,13 @@ jobs:
           python3 scripts/export_tournament_decks.py "$RUNNER_TEMP/tournament-decks.json" "$GITHUB_RUN_ID" "$GITHUB_OUTPUT"
       - name: Assemble static site
         if: steps.news.outputs.publish == 'true' || steps.events.outputs.publish == 'true' || steps.decks.outputs.publish == 'true'
+        env:
+          SYNC_API_URL: ${{ vars.SYNC_API_URL }}
+          TURNSTILE_SITE_KEY: ${{ vars.TURNSTILE_SITE_KEY }}
         run: |
-          cp -- *.html *.mjs styles.css manifest.webmanifest _site/
-          cp -R -- icons _site/
+          cp -- *.html *.mjs styles.css account.css manifest.webmanifest _site/
+          cp -R -- icons vendor _site/
+          node scripts/configure-sync.mjs pages
           cp -- data/*.json data/*.mjs _site/data/
           cp -- "$RUNNER_TEMP/tournament-decks.json" _site/data/tournament-decks.json
       - uses: actions/upload-pages-artifact@v4

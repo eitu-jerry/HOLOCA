@@ -1,0 +1,44 @@
+name: Deploy HOLOCA sync
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - worker/**
+      - scripts/configure-sync.mjs
+      - .github/workflows/worker.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: holoca-sync
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || vars.D1_DATABASE_ID != '')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - name: Test sync and configure D1
+        env:
+          D1_DATABASE_ID: ${{ vars.D1_DATABASE_ID }}
+        run: |
+          node --test tests/*.test.mjs
+          node scripts/configure-sync.mjs worker
+          npm install --prefix "$RUNNER_TEMP/cli" --ignore-scripts --no-audit --no-fund wrangler@4.173.1
+      - name: Apply database migrations and deploy
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          : "${CLOUDFLARE_ACCOUNT_ID:?Set the CLOUDFLARE_ACCOUNT_ID variable}"
+          : "${CLOUDFLARE_API_TOKEN:?Set the CLOUDFLARE_API_TOKEN secret}"
+          cli="$RUNNER_TEMP/cli/node_modules/.bin/wrangler"
+          "$cli" d1 migrations apply holoca-sync --remote --config worker/wrangler.deploy.json
+          "$cli" deploy --config worker/wrangler.deploy.json
