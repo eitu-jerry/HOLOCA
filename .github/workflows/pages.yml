@@ -82,7 +82,8 @@ jobs:
       - name: Assemble static site
         if: steps.news.outputs.publish == 'true' || steps.events.outputs.publish == 'true' || steps.decks.outputs.publish == 'true'
         run: |
-          cp -- *.html *.mjs styles.css _site/
+          cp -- *.html *.mjs styles.css manifest.webmanifest _site/
+          cp -R -- icons _site/
           cp -- data/*.json data/*.mjs _site/data/
           cp -- "$RUNNER_TEMP/tournament-decks.json" _site/data/tournament-decks.json
       - uses: actions/upload-pages-artifact@v4
