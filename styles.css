@@ -1,5 +1,6 @@
 :root {
   color-scheme: dark;
+  -webkit-tap-highlight-color: transparent;
   font-family: "Pretendard Variable", "Pretendard", "Noto Sans KR", system-ui, sans-serif;
   color: var(--ink);
   background: var(--canvas);
@@ -26,26 +27,19 @@
   --text-title: clamp(1.125rem, 1rem + .63vw, 1.5rem);
   --text-heading: clamp(1.25rem, 1.083rem + .83vw, 1.75rem);
   --text-display: clamp(1.75rem, 1.333rem + 2.08vw, 3rem);
-  --motion-ease-out: cubic-bezier(.23, 1, .32, 1);
-  --motion-press: 110ms;
-  --motion-selection: 170ms;
-  --motion-reveal: 150ms;
-  --motion-chrome: 140ms;
-  --motion-dialog-in: 190ms;
-  --motion-dialog-out: 140ms;
+  --motion-ease-out: cubic-bezier(.2, .75, .25, 1);
+  --motion-press: 150ms;
+  --motion-selection: 230ms;
+  --motion-reveal: 220ms;
+  --motion-chrome: 210ms;
+  --motion-dialog-in: 340ms;
+  --motion-dialog-out: 250ms;
   --motion-dialog-offset: translateY(4px) scale(.985);
-  --motion-foil: 760ms;
+  --motion-foil: 950ms;
 }
 @media (pointer: coarse) {
   :root {
-    --motion-press: 90ms;
-    --motion-selection: 135ms;
-    --motion-reveal: 125ms;
-    --motion-chrome: 115ms;
-    --motion-dialog-in: 220ms;
-    --motion-dialog-out: 160ms;
     --motion-dialog-offset: translateY(10px);
-    --motion-foil: 550ms;
   }
 }
 * { box-sizing: border-box; }
