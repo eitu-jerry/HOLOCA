@@ -3,3 +3,4 @@
 .dev.vars*
 .env
 worker/wrangler.deploy.json
+/.official/

@@ -88,7 +88,7 @@ jobs:
           cp -- *.html *.mjs styles.css account.css manifest.webmanifest _site/
           cp -R -- icons vendor _site/
           node scripts/configure-sync.mjs pages
-          cp -- data/*.json data/*.mjs _site/data/
+          cp -- data/official-cards.json data/official-meta.mjs data/card-previews.json data/local-ko-translations.json data/deck-card-images.json data/extra-debut-cards.mjs _site/data/
           cp -- "$RUNNER_TEMP/tournament-decks.json" _site/data/tournament-decks.json
       - uses: actions/upload-pages-artifact@v4
         if: steps.news.outputs.publish == 'true' || steps.events.outputs.publish == 'true' || steps.decks.outputs.publish == 'true'

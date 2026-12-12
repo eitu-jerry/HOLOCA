@@ -2,12 +2,15 @@ import { normalizeKoreanCardTerms } from './korean-card-terms.mjs?v=effect-color
 import { mergeCardPreviews } from './card-previews.mjs';
 import { buildTagCatalog } from './card-tags.mjs';
 
-const source = 'https://raw.githubusercontent.com/lichingchester/hololive-ocg-wiki/main/data/cards.json';
+import { lookup } from './translation-lookup.mjs';
+import { officialCount, officialHash } from './data/official-meta.mjs';
+
 const official = 'https://hololive-official-cardgame.com';
 
 export function translatedField(localTranslations, korean, japanese, english) {
   const text = korean?.trim();
-  const local = Object.hasOwn(localTranslations, japanese) ? localTranslations[japanese] : '';
+  const key = lookup(localTranslations, japanese).key;
+  const local = key && localTranslations[key];
   if (local) return { text: normalizeKoreanCardTerms(local, japanese), local: true };
   if (text && (/[가-힣]/u.test(text) || !/[ぁ-ゖァ-ヺ々㐀-鿿]/u.test(text))) {
     return normalizeKoreanCardTerms(text, japanese);
@@ -25,11 +28,6 @@ function safeImageUrl(value) {
   return null;
 }
 
-function imageIdentity(card) {
-  const url = safeImageUrl(card.imageUrl);
-  return url ? JSON.stringify([card.cardNumber, new URL(url).pathname]) : null;
-}
-
 export function mergeLibraryPreviews(cards, previews, translations) {
   return mergeCardPreviews(cards, previews.map((card) => {
     const { ja, ko } = card.translations;
@@ -40,7 +38,7 @@ export function mergeLibraryPreviews(cards, previews, translations) {
 
 export async function loadLibraryCardData() {
   const [base, previews] = await Promise.all([
-    loadCardData({ allowOfficialFallback: true, includeOfficialPrintings: true }),
+    loadCardData(),
     readCards('./data/card-previews.json').catch((error) => {
       console.warn('선공개 카드 목록 로드 실패', error);
       return [];
@@ -50,47 +48,41 @@ export async function loadLibraryCardData() {
   return { ...base, incoming, tagCatalog: buildTagCatalog(incoming) };
 }
 
-export async function loadCardData({ includeOfficialPrintings = false, allowOfficialFallback = false } = {}) {
-  const [wikiCards, officialCards, translations] = await Promise.all([
-    readCards(source).catch((error) => {
-      if (!allowOfficialFallback) throw error;
-      console.warn('위키 카드 로드 실패, 공식 카드 목록 사용', error);
-      return [];
-    }), readCards('./data/official-cards.json'),
-    loadLocalTranslations(),
+export async function loadCardData() {
+  const [cards, translations] = await Promise.all([
+    readCards('./data/official-cards.json'), loadLocalTranslations(),
   ]);
-  const officialByImage = new Map(officialCards.flatMap((card) => {
-    const key = imageIdentity(card);
-    return key ? [[key, card]] : [];
-  }));
-  const incoming = wikiCards.flatMap((card) => {
-    const { ko, ja, en } = card.translations ?? {};
-    const nameEntry = translatedField(translations, ko?.name, ja?.name, en?.name);
-    if (!card.id || !card.cardNumber || !nameEntry) return [];
-    const officialPrinting = officialByImage.get(imageIdentity(card));
-    const identity = officialPrinting ? { id: officialPrinting.id, printingVariantKey: officialPrinting.printingVariantKey } : {};
-    return [{ ...card, ...identity, nameEntry, name: nameEntry.text ?? nameEntry, image: safeImageUrl(card.imageUrl) }];
-  });
-  if (!incoming.length && !allowOfficialFallback) throw new Error('위키 카드 없음');
-  const wikiNumbers = new Set(incoming.map((card) => card.cardNumber));
-  const wikiPrintings = new Set(incoming.map(imageIdentity));
-  for (const card of officialCards) {
-    const key = imageIdentity(card);
-    if (wikiNumbers.has(card.cardNumber) &&
-        (!includeOfficialPrintings || !key || wikiPrintings.has(key))) continue;
-    if (key) wikiPrintings.add(key);
-    const nameEntry = translatedField(translations, undefined, card.translations.ja.name);
-    incoming.push({ ...card, nameEntry, name: nameEntry.text ?? nameEntry, image: safeImageUrl(card.imageUrl) });
+  if (!Array.isArray(cards) || cards.length !== officialCount) throw new Error('공식 카드 수 불일치');
+  if (globalThis.crypto?.subtle) {
+    const canonical = '[\n' + cards.map(card => JSON.stringify(card)).join(',\n') + '\n]\n';
+    const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(canonical));
+    const hash = Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, '0')).join('');
+    if (hash !== officialHash) throw new Error('공식 카드 검증 실패');
   }
-  if (!incoming.length) throw new Error('카드 목록 없음');
+  const ids = new Set();
+  const incoming = cards.map(card => {
+    const name = card.translations?.ja?.name;
+    const image = safeImageUrl(card.imageUrl);
+    if (!name || !image || !card.cardNumber || !card.cardTypeCode || !card.id || ids.has(card.id)) {
+      throw new Error('잘못된 공식 카드');
+    }
+    ids.add(card.id);
+    const nameEntry = translatedField(translations, undefined, name);
+    return { ...card, nameEntry, name: nameEntry.text ?? nameEntry, image };
+  });
   return { incoming, translations, tagCatalog: buildTagCatalog(incoming) };
 }
 
-export function loadLocalTranslations() {
-  return readCards('./data/local-ko-translations.json').catch((error) => {
+export async function loadLocalTranslations() {
+  try {
+    const dictionary = await readCards('./data/local-ko-translations.json');
+    if (!dictionary || Array.isArray(dictionary) || !Object.keys(dictionary).length ||
+        !Object.values(dictionary).every(value => typeof value === 'string')) throw new Error('번역 파일 오류');
+    return dictionary;
+  } catch (error) {
     console.warn('자체 번역 로드 실패', error);
-    return {};
-  });
+    return Object.defineProperty({}, 'unavailable', { value: true });
+  }
 }
 
 async function readCards(url) {

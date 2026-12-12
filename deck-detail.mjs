@@ -1,9 +1,9 @@
 import { findPrinting } from './card-printing.mjs';
 import { bindCardModal } from './card-modal.mjs';
 import { deckEventName, deckListParams, deckSummary, deckTitle, element, groups } from './deck-view.mjs?v=deck-card-filter';
-import { loadCardData, loadLocalTranslations, translatedField } from './card-data.mjs?v=card-printings';
+import { loadCardData, translatedField } from './card-data.mjs?v=card-printings';
 import { clearCardDetailPresentation, showCard, translationText } from './card-dialog.mjs?v=artwork-resize';
-import { bindTranslationToggle } from './translation-view.mjs';
+import { bindTranslationToggle, translationEnabled } from './translation-view.mjs';
 
 const status = document.getElementById('deck-status');
 const params = new URLSearchParams(location.search);
@@ -19,7 +19,7 @@ let loadedDeck;
 let modeChangedInDialog = false;
 
 function getCardData() {
-  cardData ??= loadCardData({ includeOfficialPrintings: true }).catch((error) => {
+  cardData ??= loadCardData().catch((error) => {
     cardData = undefined;
     throw error;
   });
@@ -127,7 +127,7 @@ function render({ deck, names, originalNames, translations, images }) {
       grid.setAttribute('aria-labelledby', heading.id);
       grid.append(...entries.map(([number, quantity]) => {
         const original = originalNames[number] ?? names[number];
-        const nameEntry = translatedField(translations, names[number], original);
+        const nameEntry = translationEnabled() ? translatedField(translations, undefined, original) : original;
         return cardTile(number, quantity, nameEntry ?? number, images[number]);
       }));
       section.append(grid);
@@ -142,17 +142,22 @@ async function load() {
     return;
   }
   try {
-    const [data, images, translations] = await Promise.all([
+    const [data, images, catalog] = await Promise.all([
       readJson('./data/tournament-decks.json', { cache: 'no-cache' }),
       readJson('./data/deck-card-images.json').catch(() => ({})),
-      loadLocalTranslations(),
+      getCardData().catch(() => ({ incoming: [], translations: {} })),
     ]);
     const deck = data.decks.find((entry) => entry.code === code);
     if (!deck) {
       status.textContent = '해당 덱을 찾을 수 없어요. 대회 덱 목록에서 다시 선택해 주세요.';
       return;
     }
-    loadedDeck = { deck, names: data.cards, originalNames: data.originalNames, images, translations };
+    const originalNames = { ...data.originalNames };
+    for (const card of catalog.incoming) {
+      originalNames[card.cardNumber] = card.translations.ja.name;
+      images[card.cardNumber] ??= card.image;
+    }
+    loadedDeck = { deck, names: data.cards, originalNames, images, translations: catalog.translations };
     render(loadedDeck);
   } catch (error) {
     console.error('덱 구성 로드 실패', error);

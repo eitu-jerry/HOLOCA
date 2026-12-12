@@ -1,0 +1,48 @@
+name: Review official Japanese cards
+on:
+  workflow_dispatch:
+    inputs:
+      full:
+        description: Recheck every detail
+        type: boolean
+        default: false
+  schedule:
+    - cron: '23 18 * * *'
+permissions:
+  contents: read
+concurrency:
+  group: official-card-review
+  cancel-in-progress: false
+jobs:
+  candidate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 210
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/cache@v4
+        with:
+          path: .official/cache/details
+          key: official-details-v1-${{ github.run_id }}
+          restore-keys: official-details-v1-
+      - name: Collect and verify candidate
+        env:
+          FULL: ${{ inputs.full }}
+        run: |
+          set -eo pipefail
+          mkdir -p .official
+          mode=update
+          if [[ "$FULL" == true || "$(date -u +%d)" == 01 ]]; then mode=full; fi
+          python3 -B scripts/official_fetch.py "$mode" 2>&1 | tee .official/collect.log
+          python3 -B -m scripts.official_build build
+          python3 -B -m scripts.official_build verify
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: official-review
+          include-hidden-files: true
+          path: |
+            .official/*.json
+            .official/*.log

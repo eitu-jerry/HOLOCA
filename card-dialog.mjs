@@ -5,7 +5,7 @@ import { tagHighlightPattern } from './card-tags.mjs';
 import { translationEnabled } from './translation-view.mjs';
 import { effectHighlightParts } from './effect-highlights.mjs';
 import { artBonusColors, artBonusPattern, effectColorParts } from './korean-card-terms.mjs?v=effect-color-phrases';
-import { oshiPowerCosts } from './data/oshi-power-costs.mjs';
+import { usePrinted, review } from './translation-lookup.mjs';
 import { deckCardListHref } from './deck-view.mjs?v=deck-card-filter';
 
 const official = 'https://hololive-official-cardgame.com';
@@ -13,7 +13,7 @@ export const types = {
   character: '홀로멤', buzzCharacter: 'Buzz 홀로멤', oshiCharacter: '오시 홀로멤',
   supportCheer: '엘', supportEvent: '이벤트', supportEventLimited: '이벤트 (LIMITED)',
   supportFan: '팬', supportItem: '아이템', supportItemLimited: '아이템 (LIMITED)',
-  supportMascot: '마스코트', supportTool: '도구', supportStaffLimited: '스태프 (LIMITED)',
+  supportMascot: '마스코트', supportTool: '도구', supportStaff: '스태프', supportStaffLimited: '스태프 (LIMITED)',
   unknown: '기타',
 };
 
@@ -21,7 +21,7 @@ const japaneseTypes = {
   character: 'ホロメン', buzzCharacter: 'Buzzホロメン', oshiCharacter: '推しホロメン',
   supportCheer: 'エール', supportEvent: 'イベント', supportEventLimited: 'イベント (LIMITED)',
   supportFan: 'ファン', supportItem: 'アイテム', supportItemLimited: 'アイテム (LIMITED)',
-  supportMascot: 'マスコット', supportTool: 'ツール', supportStaffLimited: 'スタッフ (LIMITED)',
+  supportMascot: 'マスコット', supportTool: 'ツール', supportStaff: 'スタッフ', supportStaffLimited: 'スタッフ (LIMITED)',
   unknown: 'その他',
 };
 
@@ -166,17 +166,6 @@ function artHeader(heading, name, { costs, damage, bonuses }, tagPattern, origin
   return header;
 }
 
-// The wiki splits these printed names at the first ideographic space, losing the damage too.
-// Source: the Japanese official card list, indexed by card number and arts order.
-const officialArtCorrections = {
-  'hBP08-030': ['以後　お見知りおきを…', '10'],
-  'hSD14-004': ['ハイ　フレンズ！', '20'],
-  'hBP04-037': ['お？　喧嘩する？', '80'],
-  'hBP02-033': ['キミたち～？　船長、かわいい？', '80+'],
-  'hBP01-083': ['波だ～！　泳げ～！', '10'],
-  'hBP01-088': ['ムーン　ムーン　ムーナだよ！', '10'],
-};
-
 function artSection(name, effect, costs, damage, bonuses, original) {
   const damageText = damage != null ? [`데미지 ${damage}`, ...bonuses].join(' ') : bonuses.join(' ');
   return [original ? 'アーツ' : '아츠', [name, damageText, effect], { costs, damage, bonuses }];
@@ -306,31 +295,57 @@ export function cardSections(card, translations, { original = false, includeQa =
   const sections = [[original ? '能力テキスト' : '효과', [field(ko?.abilityText, ja?.abilityText, en?.abilityText)]]];
   const keywordLabel = keywordLabels[card.keyword?.typeCode]?.[original ? 1 : 0];
   const keywordHeading = keywordLabel ?? (original ? 'キーワード' : '키워드');
+  const composite = item => !original && usePrinted(item, translations) && field(undefined, item.printed);
+  if (ja?.stageSkill) {
+    const stage = ja.stageSkill;
+    const label = original ? '推しステージスキル' : '오시 스테이지 스킬';
+    const line = composite(stage);
+    sections.push(line ? officialStageSection(stage.printed, line, label, original) ?? [label, [line]]
+      : [label, [field(undefined, stage.name), field(undefined, stage.effect)], { skill: true }]);
+  }
   for (const [key, heading, usage] of oshiSkills) {
+    const item = ja?.[key];
+    const line = composite(item);
+    if (line) {
+      const label = originalHeadings[heading];
+      sections.push(officialOshiSection(item.printed, line, label, usage) ?? [label, [line]]);
+      continue;
+    }
     const name = field(ko?.[key]?.name, ja?.[key]?.name, en?.[key]?.name);
     const effect = field(ko?.[key]?.effect, ja?.[key]?.effect, en?.[key]?.effect);
     if (!name && !effect) continue;
     const body = (typeof effect === 'string' ? effect : effect?.text)?.trimStart();
     const timing = body?.match(oshiTiming);
     const description = timing?.index === 0 ? withEntryText(effect, body.slice(timing[0].length).trimStart()) : effect;
-    const cost = oshiPowerCosts[card.cardNumber]?.[key];
+    const cost = item?.cost;
     sections.push([original ? heading : originalHeadings[heading], [name, description], { skill: true, usage: original ? oshiUsageJa[key] : usage, cost }]);
   }
-  sections.push([keywordHeading, ['name', 'effect'].map((part) => field(ko?.keyword?.[part], ja?.keyword?.[part], en?.keyword?.[part])), keywordLabel ? { skill: true } : undefined]);
+  const keywordLine = composite(ja?.keyword);
+  if (keywordLine) {
+    const entry = withoutKeywordPrefix(keywordLine);
+    const [name, ...body] = entry.text.split('\n');
+    sections.push([keywordHeading, [withEntryText(entry, name), withEntryText(entry, body.join('\n'))], { skill: true }]);
+  } else sections.push([keywordHeading, ['name', 'effect'].map((part) => field(ko?.keyword?.[part], ja?.keyword?.[part], en?.keyword?.[part])), keywordLabel ? { skill: true } : undefined]);
   const artsCount = original ? Math.max(ja?.arts?.length ?? 0, card.arts?.length ?? 0)
     : Math.max(ko?.arts?.length ?? 0, ja?.arts?.length ?? 0, en?.arts?.length ?? 0, card.arts?.length ?? 0);
   for (let index = 0; index < artsCount; index++) {
     const art = card.arts?.[index];
-    const correction = index === 0 && art && art.damage == null ? officialArtCorrections[card.cardNumber] : undefined;
-    const name = correction ? field(undefined, correction[0])
-      : field(ko?.arts?.[index]?.name, ja?.arts?.[index]?.name, en?.arts?.[index]?.name);
+    const item = ja?.arts?.[index];
+    const line = composite(item);
+    if (line) {
+      const section = officialArtSection(item.printed, line, original);
+      if (section) {
+        sections.push(section);
+        continue;
+      }
+    }
+    const name = field(ko?.arts?.[index]?.name, item?.name, en?.arts?.[index]?.name);
     const effect = field(ko?.arts?.[index]?.effect, ja?.arts?.[index]?.effect, en?.arts?.[index]?.effect);
     const bonuses = (art?.specialTargets ?? []).flatMap((color, targetIndex) => {
       const value = art.specialValues?.[targetIndex];
       return artBonusColors[color] && value != null ? [`[${artBonusColors[color]} +${value}]`] : [];
     });
-    const damage = correction?.[1] ?? (art?.damage != null ? `${art.damage}${art.isPlus ? '+' : ''}` : undefined);
-    // costCount on the wiki can include special-target icons. costTypes lists only the actual cost.
+    const damage = art?.damage != null ? `${art.damage}${art.damageSign ?? (art.isPlus ? '+' : '')}` : undefined;
     const costs = art?.costTypes?.map(color => color == null || color === 'null' ? anyCheer : color);
     sections.push(artSection(name, effect, costs, damage, bonuses, original));
   }
@@ -533,7 +548,7 @@ function showDetailArtwork(dialog, card, name, originalOnly, initiallyExpanded) 
 export function showCard(dialog, card, translations, tagCatalog, { expanded = false } = {}) {
   const originalOnly = !translationEnabled();
   const title = dialog.querySelector('#detail-title');
-  title.replaceChildren(translationText('span', card.nameEntry));
+  title.replaceChildren(translationText('span', originalOnly ? card.translations.ja?.name || card.nameEntry : card.nameEntry));
   const effects = element('div', '', 'effects');
   const meta = element('div', '', 'detail-meta');
   const metadata = element('p', '', 'card-meta');
@@ -557,6 +572,11 @@ export function showCard(dialog, card, translations, tagCatalog, { expanded = fa
   const tagPattern = tagHighlightPattern(tagCatalog);
   const hasLocal = !originalOnly && (card.nameEntry.local ||
     [...sections, ...questions].some(([, lines]) => lines.some((line) => line?.local)));
+  if (!originalOnly && translations.unavailable) {
+    meta.append(element('p', '번역 파일 로드 실패 · 일본어 원문 표시', 'source-note'));
+  } else if (!originalOnly && card.translations.ja && review(card, translations).some(row => ['missing', 'collision'].includes(row.status))) {
+    meta.append(element('p', '미번역 문구는 일본어 원문으로 표시합니다.', 'source-note'));
+  }
   if (hasLocal) {
     meta.append(element('p', 'HOLOCA 자체 번역 · 기계 번역 포함', 'source-note'));
   } else if (!originalOnly && !card.translations.ko?.name) {

@@ -120,7 +120,7 @@ export function analyzeMainDeck(deck, cardsByNumber) {
 }
 
 export function deckIssues(deck, expectedGroups, unlimitedCopies = new Set()) {
-  const report = { groups: {}, cards: {}, complete: true };
+  const report = { groups: {}, cards: {}, complete: true, unconfirmed: [] };
   for (const [key, , expected] of groups) {
     const difference = groupTotal(deck[key]) - expected;
     report.groups[key] = difference
@@ -129,12 +129,14 @@ export function deckIssues(deck, expectedGroups, unlimitedCopies = new Set()) {
     const issues = new Map();
     for (const [number, count] of Object.entries(deck[key])) {
       const expectedGroup = expectedGroups.get(number);
+      if (!expectedGroup) report.unconfirmed.push(number);
       if (expectedGroup && expectedGroup !== key) issues.set(number, '카드 종류와 덱 구역이 달라요.');
       else if (key === 'main_deck' && count > 4 && !unlimitedCopies.has(number)) issues.set(number, '기본 상한 4장 초과');
     }
     report.cards[key] = issues;
     report.complete &&= !difference && !issues.size;
   }
+  report.verified = !report.unconfirmed.length;
   return report;
 }
 

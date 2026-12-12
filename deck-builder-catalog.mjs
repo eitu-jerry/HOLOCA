@@ -1,7 +1,5 @@
-import { loadCardData, loadLocalTranslations, translatedField } from './card-data.mjs?v=printing-audit';
-import { buildTagCatalog } from './card-tags.mjs';
+import { loadCardData, translatedField } from './card-data.mjs?v=printing-audit';
 import { mergeCardPreviews } from './card-previews.mjs';
-import { groups } from './deck-view.mjs?v=type-review';
 import { cardGroup } from './deck-builder-model.mjs';
 import { extraDebutNumbers } from './data/extra-debut-cards.mjs';
 import { normalizeKoreanCardTerms } from './korean-card-terms.mjs?v=effect-colors';
@@ -31,46 +29,8 @@ const cheerColors = new Map([
   ['青エール', 'blue'], ['紫エール', 'purple'], ['黄エール', 'yellow'],
 ]);
 
-export async function loadSnapshot(tournamentData) {
-  const [official, tournaments, images, translations] = await Promise.all([
-    readJson('./data/official-cards.json').catch(() => []),
-    tournamentData.catch(() => ({ decks: [], cards: {}, originalNames: {} })),
-    readJson('./data/deck-card-images.json').catch(() => ({})),
-    loadLocalTranslations(),
-  ]);
-  const known = new Map();
-  for (const deck of tournaments.decks) {
-    for (const [group] of groups) {
-      for (const number of Object.keys(deck[group])) known.set(number, group);
-    }
-  }
-  const incoming = [...official];
-  const numbers = new Set(official.map((card) => card.cardNumber));
-  for (const [cardNumber, group] of known) {
-    if (numbers.has(cardNumber)) continue;
-    const original = tournaments.originalNames[cardNumber];
-    const name = original || tournaments.cards[cardNumber] || cardNumber;
-    const cardTypeCode = group === 'oshi_cards' ? 'oshiCharacter'
-      : group === 'cheer_deck' ? 'supportCheer' : undefined;
-    incoming.push({
-      cardNumber, cardTypeCode, group, imageUrl: images[cardNumber], tags: [],
-      translations: { ja: { name }, ko: { name: cheerNames.get(name) || tournaments.cards[cardNumber] } },
-    });
-  }
-  if (!incoming.length) throw new Error('저장된 카드 목록이 비어 있어요.');
-  return {
-    incoming: incoming.map((card) => {
-      const { ja, ko } = card.translations;
-      const nameEntry = translatedField(translations, ko?.name || cheerNames.get(ja.name), ja.name);
-      return { ...card, nameEntry, name: nameEntry.text ?? nameEntry, image: card.imageUrl };
-    }),
-    translations,
-    tagCatalog: buildTagCatalog(official),
-  };
-}
-
 export function loadBuilderCardData() {
-  return loadCardData({ includeOfficialPrintings: true });
+  return loadCardData();
 }
 
 export function hasUnlimitedCopies(card) {

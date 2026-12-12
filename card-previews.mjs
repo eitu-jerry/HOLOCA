@@ -25,10 +25,13 @@ export function mergeCardPreviews(cards, previews) {
     if (key) byOfficialKey.set(JSON.stringify([card.cardNumber, key]), card.preview);
     else if (setImage) bySetImage.set(setImage, card.preview);
   }
+  const keyFor = card => JSON.stringify([card.cardNumber, printingKey(card.image ?? card.imageUrl)]);
+  const counts = new Map();
+  for (const card of cards) counts.set(keyFor(card), (counts.get(keyFor(card)) ?? 0) + 1);
   const catalog = cards.map((card) => {
-    const officialKey = JSON.stringify([card.cardNumber, printingKey(card.image ?? card.imageUrl)]);
+    const officialKey = keyFor(card);
     const setImage = setImageKey(card, 'https://hololive-official-cardgame.com/wp-content/images/cardlist/');
-    const preview = byOfficialKey.get(officialKey) ?? bySetImage.get(setImage);
+    const preview = (counts.get(officialKey) === 1 ? byOfficialKey.get(officialKey) : undefined) ?? bySetImage.get(setImage);
     if (!preview || matched.has(preview.id)) return card;
     matched.add(preview.id);
     return { ...card, preview, officialPrinting: true };

@@ -132,57 +132,48 @@ test('copies the printing shown in the source tournament deck', async () => {
   assert.deepEqual(draft.oshi_cards, source.oshi_cards);
 });
 
-test('includes missing official printings in the deck catalog', async (t) => {
-  const { loadBuilderCardData } = await import('../deck-builder-catalog.mjs');
-  const cards = JSON.parse(readFileSync(new URL('../data/official-cards.json', import.meta.url)));
-  const variants = cards.filter((card) => card.cardNumber === 'hBP09-001');
-  const base = variants.find((card) => card.rarityCode === 'OSR');
-  t.mock.method(globalThis, 'fetch', async (path) => ({
-    ok: true,
-    json: async () => path.startsWith('https:') ? [base]
-      : path.endsWith('official-cards.json') ? variants : {},
-  }));
-  const { incoming } = await loadBuilderCardData();
-  assert.equal(incoming.filter((card) => card.rarityCode === 'OSR').length, 1);
-  assert.equal(incoming.filter((card) => card.rarityCode === 'OUR').length, 1);
-});
-
-test('library supplements an official promo even when the wiki has its normal printing', async (t) => {
+test('library and builder use only the complete local snapshot, including PR and same-filename reprints', async (t) => {
   const { loadLibraryCardData } = await import('../card-data.mjs');
-  const official = JSON.parse(readFileSync(new URL('../data/official-cards.json', import.meta.url)));
-  const promo = official.find((card) => card.id === '2715');
-  assert.equal(promo?.cardNumber, 'hBP08-079');
-  assert.deepEqual(promo.cardSets, ['PRカード']);
-  const base = {
-    ...promo, id: '2282', rarityCode: 'C', imageUrl: promo.imageUrl.replace('/hPR/', '/hBP08/').replace('_P.png', '_C.png'),
-  };
-  t.mock.method(globalThis, 'fetch', async (path) => ({
-    ok: true,
-    json: async () => path.startsWith('https:') ? [base]
-      : path.endsWith('official-cards.json') ? [base, promo] : path.endsWith('card-previews.json') ? [] : {},
-  }));
-  const { incoming } = await loadLibraryCardData();
-  assert.deepEqual(incoming.map((card) => card.rarityCode), ['C', 'P']);
-  assert.match(incoming[1].image, /hBP08-079_P\.png$/);
-});
-
-test('library and builder preserve distinct official reprints with the same image filename', async (t) => {
-  const { loadLibraryCardData } = await import('../card-data.mjs');
-  const { prepareCards } = await import('../deck-builder-catalog.mjs');
+  const { loadBuilderCardData, prepareCards } = await import('../deck-builder-catalog.mjs');
   const { builderPrintingKey } = await import('../card-previews.mjs');
-  const official = JSON.parse(readFileSync(new URL('../data/official-cards.json', import.meta.url)));
-  const reprint = official.find((card) => card.id === '3007');
-  assert.ok(reprint);
-  const base = { ...reprint, id: '1656', printingVariantKey: undefined, imageUrl: reprint.imageUrl.replace('/hCO03/', '/hBP06/') };
-  t.mock.method(globalThis, 'fetch', async (path) => ({
-    ok: true, json: async () => path.startsWith('https:') ? [base]
-      : path.endsWith('official-cards.json') ? [reprint] : path.endsWith('card-previews.json') ? [] : {},
-  }));
-  const { incoming } = await loadLibraryCardData();
-  assert.equal(incoming.length, 2);
-  const cards = prepareCards([], incoming);
-  assert.equal(builderPrintingKey(cards[0]), 'hBP06-059_SR.png');
-  assert.notEqual(builderPrintingKey(cards[0]), builderPrintingKey(cards[1]));
+  const requests = [];
+  t.mock.method(globalThis, 'fetch', async path => {
+    requests.push(path);
+    return { ok: true, json: async () => JSON.parse(readFileSync(new URL('../' + path, import.meta.url))) };
+  });
+  for (const load of [loadLibraryCardData, loadBuilderCardData]) {
+    const { incoming } = await load();
+    assert.ok(requests.every(path => path.startsWith('./data/')));
+    const variants = n => incoming.filter(c => c.cardNumber === n);
+    for (const rarity of ['OSR', 'OUR']) assert.equal(variants('hBP09-001').filter(c => c.rarityCode === rarity).length, 1);
+    assert.ok(variants('hBP08-079').some(c => c.rarityCode === 'C'));
+    assert.deepEqual(variants('hBP08-079').find(c => c.id === '2715').cardSets, ['PRカード']);
+    const keys = prepareCards([], variants('hBP06-059')).map(builderPrintingKey);
+    assert.ok(keys.includes('hBP06-059_SR.png') && keys.includes('hCO03/hBP06-059_SR.png'));
+    const staff = prepareCards([], variants('hBP07-091'));
+    assert.deepEqual(staff.map(c => c.rarityCode).sort(), ['C', 'S']);
+    assert.ok(staff.every(c => c.group === 'main_deck' && c.cardTypeCode === 'supportStaff'));
+    assert.equal(analyzeMainDeck({ main_deck: { 'hBP07-091': 2 } }, new Map([['hBP07-091', staff[0]]])).support, 2);
+  }
+});
+
+test('incomplete snapshot cannot replace the catalog', async (t) => {
+  const { loadCardData } = await import('../card-data.mjs');
+  const one = JSON.parse(readFileSync(new URL('../data/official-cards.json', import.meta.url)))[0];
+  t.mock.method(globalThis, 'fetch', async () => ({ ok: true, json: async () => [one] }));
+  await assert.rejects(loadCardData());
+});
+
+test('official stage, skill cost and QA render once with original and local text', async () => {
+  const { cardSections } = await import('../card-dialog.mjs');
+  const read = name => JSON.parse(readFileSync(new URL('../data/' + name + '.json', import.meta.url)));
+  const card = read('official-cards').find(c => c.id === '2718');
+  const translations = read('local-ko-translations');
+  const sections = cardSections(card, translations);
+  assert.equal(sections.filter(([label]) => label === '오시 스테이지 스킬').length, 1);
+  assert.equal(String(sections.find(([label]) => label === '오시 스킬')[2].cost), '2');
+  assert.ok(sections.some(([title]) => title.startsWith('Q765')));
+  assert.equal(cardSections(card, translations, { original: true }).find(([label]) => label === '推しステージスキル')[1][0], '秩序を守る署長');
 });
 
 test('analyzes main deck copies by type and Bloom stage, including unidentified cards', () => {

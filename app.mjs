@@ -89,7 +89,7 @@ function skillLines(skill) {
 
 function effectLines(translation) {
   if (!translation) return [];
-  return [translation.abilityText, translation.extra, ...skillLines(translation.oshiSkill),
+  return [translation.abilityText, translation.extra, ...skillLines(translation.stageSkill), ...skillLines(translation.oshiSkill),
     ...skillLines(translation.spOshiSkill), ...skillLines(translation.keyword),
     ...(translation.originalSections ?? []).map(([, text]) => text),
     ...(translation.arts ?? []).flatMap(skillLines)].filter(Boolean);
@@ -120,7 +120,7 @@ function cardTile(card) {
   button.type = 'button';
   button.setAttribute('aria-haspopup', 'dialog');
   button.dataset.cardId = cardIdentity(card);
-  button.append(artwork(card, true), translationText('strong', card.nameEntry),
+  button.append(artwork(card, true), translationText('strong', translationEnabled() ? card.nameEntry : card.translations.ja?.name || card.nameEntry),
     element('small', [card.cardNumber, card.rarityCode].filter(Boolean).join(' · '), 'catalog-card-number'));
   button.querySelector('small').translate = false;
   const availability = previewLabel(card);

@@ -8,7 +8,7 @@ python3 scripts/serve.py
 
 브라우저에서 [카드 라이브러리](http://127.0.0.1:8000/)를 엽니다. 별도 빌드나 패키지 설치가 필요 없습니다.
 
-페이지를 열거나 **데이터 새로고침** 버튼을 누르면 Hololive OCG Wiki의 공개 JSON을 다시 요청합니다. 새 카드와 번역은 위키 데이터 갱신 이후에 표시됩니다. GitHub CDN 캐시에 따라 반영에 수 분이 걸릴 수 있습니다.
+페이지를 열거나 **데이터 새로고침**을 누르면 현재 배포된 자체 카드 DB를 다시 읽습니다. GitHub Pages에서는 건수와 SHA-256 검증이 끝난 후 목록을 교체합니다. 실패하면 필터와 직전 정상 목록을 유지합니다. 첫 접속에 실패하면 새로고침으로 재시도할 수 있습니다.
 
 카드 이름과 효과에는 HOLOCA 자체 번역을 우선 표시하고, 카드 이미지는 일본어 공식 사이트에서 불러옵니다. 동일한 카드 번호의 다른 인쇄판도 개별 결과로 표시합니다.
 
@@ -75,11 +75,11 @@ npx --yes wrangler@4.173.1 dev --local --config worker/wrangler.jsonc --ip 127.0
 
 `search-aliases.mjs`에서 별칭을 관리합니다. `aliasesByJapaneseNameFragment`에는 일본어 카드명에 포함될 이름이나 단어를, `aliasesByCardNumber`에는 모든 인쇄판에 공통으로 적용할 카드 번호를 넣습니다. 각 키의 값은 검색 별칭 배열입니다. 예를 들어 `星街すいせい`를 등록하면 멤버 카드와 `星街すいせいのマイク`가 모두 한국어 이름으로 검색됩니다. `パソコン`이 들어간 카드도 `컴퓨터`로 찾을 수 있습니다. 검색 시 공백을 무시하며, 화면에 표시되는 이름과 효과는 자체 번역을 우선합니다.
 
-한국어 표기는 [Vutton 홀로라이브 목록](https://www.vutton.net/ko/agency/hololive)과 [RE:CAL 홀로라이브 일정](https://recal.kr/ko/e/vt/org/hololive)을 참고했습니다. `hBP01-104`의 카드 번호는 [공식 카드 목록](https://en.hololive-official-cardgame.com/cardlist/?faq=&id=18)에서 확인했고, 위키 번역 두 가지와 [팬 위키의 ‘보통 컴퓨터’ 표기](https://d.namu.moe/w/%EB%B8%94%EB%A3%A8%EB%B0%8D%20%EB%A0%88%EB%94%94%EC%96%B8%EC%8A%A4/%EC%B9%B4%EB%93%9C)를 함께 등록했습니다.
+한국어 표기는 [Vutton 홀로라이브 목록](https://www.vutton.net/ko/agency/hololive)과 [RE:CAL 홀로라이브 일정](https://recal.kr/ko/e/vt/org/hololive)을 참고했습니다. 기존에 등록된 컴퓨터 별칭은 [일본 공식 카드 145](https://hololive-official-cardgame.com/cardlist/?id=145)의 번호에 연결됩니다.
 
-전체 위키 일람을 기준으로 멤버명·물건명처럼 다른 카드에서도 검색할 표현은 `aliasesByJapaneseNameFragment`에, 특정 지원 카드의 검색용 번역과 음역은 `aliasesByJapaneseCardName`에 추가합니다. 같은 카드 번호에 위키 한국어 이름이 여러 개 있으면 그 이름들을 모든 인쇄판에서 검색할 수 있습니다.
+멤버명·물건명은 `aliasesByJapaneseNameFragment`, 특정 서포트 카드 검색어는 `aliasesByJapaneseCardName`에 추가합니다. 같은 번호의 다른 인쇄판 이름도 라이브러리에서 검색됩니다.
 
-검색 범위에는 한국어·일본어·영어의 기본 효과, 오시 스킬, SP 오시 스킬, 키워드, 아츠와 기타 효과가 포함됩니다. 멤버명·물건명 별칭은 효과 안에 해당 원문 표현이 등장할 때도 적용됩니다.
+검색 범위에는 자체 한국어 번역과 일본어 원문의 기본 효과, 오시 스테이지 스킬, 오시 스킬, SP 오시 스킬, 키워드, 아츠와 기타 효과가 포함됩니다. 독립 별칭은 효과 속 이름에도 적용됩니다. 외부 번역에만 있던 영어·한국어 표현은 검색되지 않을 수 있습니다.
 
 ## 최신 소식
 
@@ -99,19 +99,63 @@ python scripts/export_events.py data/events.json
 
 상단 메뉴의 **대회 덱**에서 대회 결과를 검색하고 순위로 좁혀 볼 수 있습니다. `data/tournament-decks.json`은 [HOLOCARD META의 공개 Deck Log 데이터](https://github.com/holocardgame-meta/holocardgame-meta.github.io/blob/master/web/data/decklog_decks.json)에서 순위와 덱 코드가 있는 개인전·블록·트리오·예선 기록을 모은 수집본입니다. 각 덱에 원본 링크가 있으며, 최신 우승 기록은 페이지 하단의 홀로카 포털 일람에서도 확인할 수 있습니다.
 
-카드 라이브러리는 팬 위키에서 한국어 번역을 불러옵니다. 위키에 없는 인쇄판은 [공식 일본어 카드 목록](https://hololive-official-cardgame.com/cardlist/)에서 수집한 `data/official-cards.json`으로 보완하며, 상세 화면에 일본어 원문임을 표시합니다. 위키에 같은 인쇄판이 있으면 위키 데이터를 우선합니다.
+## 정식 카드 DB 관리
 
-카드명과 효과는 `data/local-ko-translations.json`에 저장된 HOLOCA 자체 번역을 우선 표시합니다. 자체 번역이 없는 경우 팬 위키 번역과 원문으로 차례로 보완합니다. 자체 번역에는 기계 번역이 포함되며, 카드 상세의 **일본어 원문 보기**에서 번역과 원문을 비교할 수 있습니다. 브라우저는 저장된 번역 파일을 읽습니다.
+[일본 공식 검색](https://hololive-official-cardgame.com/cardlist/)의 전체 결과와 상품별 결과를 상세 ID 및 이미지 경로로 대조합니다. [최초 검증 기록](docs/official-card-audit.ko.md)과 [필드별 차이](docs/official-card-report.json)를 참고하세요. 원문과 이미지는 © COVER이며 이 사이트는 비공식입니다. 이미지 파일은 수집하지 않습니다.
 
-### 새 카드와 원문 변경 확인
-
-자체 번역 파일은 일본어 문구를 키로 사용합니다. 최신 위키 JSON을 받은 뒤 다음 명령으로 자체 번역에 아직 없는 원문과 관련 카드 번호를 뽑을 수 있습니다.
+저장소 루트에서 Python 3.9 이상과 Node 24 이상을 사용합니다. 수집·검증에는 추가 패키지가 필요 없습니다. 이용 조건과 robots.txt 변경을 먼저 확인하세요. 요청은 한 번에 하나씩 0.35초 이상 간격을 두며 25초 타임아웃, 최대 3회 재시도와 Retry-After를 적용합니다. 접근이 제한되면 중단하세요.
 
 ```sh
-node scripts/pending-translations.mjs /path/to/wiki-cards.json
+# 최초 수집 또는 정기 전체 재검사
+python3 -B scripts/official_fetch.py full
+# 이후 일상 갱신은 위 명령 대신 update 사용
+python3 -B scripts/official_fetch.py update
+# 중단된 full 또는 update를 이어갈 때만 실행
+python3 -B scripts/official_fetch.py resume
 ```
 
-신규 카드뿐 아니라 기존 카드에서 수정된 문구도 출력됩니다. 이 결과를 추후 정기 확인 작업의 입력으로 사용하고, 새 번역은 확정 용어와 카드 규칙을 대조한 뒤 번역 파일에 추가합니다.
+세 명령 중 상황에 맞는 하나를 선택합니다. update는 전체 목록과 각 상품을 다시 탐색하고 새 ID, 30일 이상 된 상세와 매일 순번이 돌아오는 약 1/30을 재조회합니다. 캐시가 없으면 전체를 수집합니다. 실패한 요청은 로그와 `.official/failure.json`을 확인합니다. 구조가 바뀌면 파서와 테스트를 먼저 수정합니다. 손상된 캐시만 별도로 옮긴 후 resume으로 복구합니다.
+
+```sh
+python3 -B -m scripts.official_build build
+python3 -B -m scripts.official_build verify
+node scripts/pending-translations.mjs .official/candidate.json > .official/review.json
+shasum -a 256 .official/candidate.json
+```
+
+build는 네트워크 없이 캐시로 후보와 보고서를 만듭니다. verify는 재생성한 바이트와 후보를 비교합니다. `.official/report.json`의 errors가 비어 있고 제품·번호·필드 차이와 미확인 번호, 번역 연결, 기존 인쇄판 복원이 설명되는지 검토합니다. 누락된 ID는 missing에 남기며 자동 삭제하지 않습니다. 승인되지 않은 후보, 캐시, 로그는 Pages에 복사하지 않습니다.
+
+`node scripts/pending-translations.mjs`는 현재 DB를 검사합니다. 정확 일치(exact), 공백·개행 대응(whitespace), 고유 표기(literal), 미연결(missing), 충돌(collision), 정정 검토(possibleCorrection)를 구분합니다. entries의 원문·키·필드·공식 URL과 summary의 출현 횟수·고유 문구 수를 확인합니다. 키가 겹치면 원문과 번역이 모두 개행 형식만 다른 경우를 제외하고 자동 연결하지 않습니다. 기계 번역을 포함한 자체 사전은 읽기 전용입니다. 카드 상세에서 번역과 원문을 비교할 수 있습니다.
+
+```sh
+# 검토한 SHA-256을 직접 지정
+python3 -B -m scripts.official_build approve --sha256 REVIEWED_SHA256
+node --test tests/*.test.mjs
+python3 -B -m unittest discover -s tests -p 'test_*.py'
+shasum -a 256 data/local-ko-translations.json data/official-cards.json
+git diff --check
+# Google Chrome 설치 환경에서 임시 프로필로 검사
+python3 -m venv /tmp/holoca-browser
+/tmp/holoca-browser/bin/pip install playwright==1.51.0
+/tmp/holoca-browser/bin/python -B tests/browser_official.py
+```
+
+approve는 재검증 후 카드 배열, 검증 메타데이터, 무제한 Debut 번호를 갱신합니다. 공식 원문 변경으로 기존 번역 연결이 끊길 때는 정정 근거를 검토하고 검증 규칙과 테스트에 해당 사례를 반영한 뒤 다시 실행합니다. 과거 문구를 유사도만으로 연결하지 않습니다.
+
+**Review official Japanese cards**는 매일 한국 시간 03시 23분 또는 수동으로 실행합니다. UTC 기준 매월 1일 또는 full 선택 시 전체 대조합니다. 결과는 official-review 아티팩트로만 제공됩니다. 아티팩트 검토 후 로컬에서 같은 수집·검증을 실행해 후보 해시를 비교하세요. GitHub Actions에서 운영 파일을 자동 교체하지 않습니다.
+
+검증된 변경을 함께 반영한 뒤 **Deploy GitHub Pages** 성공과 배포 파일 해시를 확인합니다. 브라우저 테스트에서 두 화면 모두 wiki 0이 예상됩니다.
+
+```sh
+curl -fsS https://eitu-jerry.github.io/HOLOCA/data/official-cards.json -o /tmp/holoca-published.json
+shasum -a 256 /tmp/holoca-published.json data/official-cards.json
+# 장애 복구 시 전체본 전환 이후 승인된 커밋을 선택
+git restore --source=GOOD_COMMIT -- data/official-cards.json data/official-meta.mjs data/extra-debut-cards.mjs data/deck-card-images.json
+node --test tests/*.test.mjs
+/tmp/holoca-browser/bin/python -B tests/browser_official.py
+```
+
+복구 시 해당 시점의 스키마와 앱 호환성도 확인하고 정상본을 다시 배포합니다. 개인 코드, 저장 덱과 번역셋은 복구 대상에서 제외합니다.
 
 ### 덱빌더 선공개 카드 테스트
 

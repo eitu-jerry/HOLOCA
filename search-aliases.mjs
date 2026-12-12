@@ -99,7 +99,7 @@ export const aliasesByJapaneseNameFragment = {
 };
 
 // 카드 번호 확인: https://en.hololive-official-cardgame.com/cardlist/?faq=&id=18
-// 한국어 표기: 기존 위키 데이터의 두 번역과 팬 위키의 ‘보통 컴퓨터’.
+// 한국어 표기: 기존 검색어 호환을 위한 컴퓨터 별칭.
 export const aliasesByCardNumber = {
   'hBP01-104': ['보통의 컴퓨터', '평범한 컴퓨터', '보통 컴퓨터'],
   'hBP01-115': ['호시마치 스이세이의 마이크', '스이세이 마이크'],

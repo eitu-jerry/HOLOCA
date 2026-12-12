@@ -1,5 +1,4 @@
-// Snapshot of card numbers with the unlimited-copy Extra printed in the wiki card data.
-// The builder also checks the card text in newer wiki and official card records.
+// Generated from official Japanese Extra text by scripts.official_build.
 export const extraDebutNumbers = new Set([
   'hBP01-009',
   'hBP01-015',
@@ -58,6 +57,7 @@ export const extraDebutNumbers = new Set([
   'hBP04-079',
   'hBP04-083',
   'hBP06-015',
+  'hBP10-072',
   'hSD02-002',
   'hSD03-002',
   'hSD04-002',
@@ -69,4 +69,7 @@ export const extraDebutNumbers = new Set([
   'hSD11-007',
   'hSD13-003',
   'hSD13-008',
+  'hSD20-002',
+  'hSD20-008',
+  'hSD21-002',
 ]);

@@ -4,7 +4,7 @@ import { printingKey } from './card-printing.mjs';
 import { builderPrintingKey, previewDeckIssues, previewLabel } from './card-previews.mjs';
 import { bindCardModal } from './card-modal.mjs';
 import { element, groups } from './deck-view.mjs?v=type-review';
-import { loadBuilderCardData, loadSnapshot, prepareCards, readJson, searchKey } from './deck-builder-catalog.mjs?v=printing-audit';
+import { loadBuilderCardData, prepareCards, readJson, searchKey } from './deck-builder-catalog.mjs?v=printing-audit';
 import { analyzeMainDeck, changeQuantity, createDeck, deckIssues, deckPrintings, deckText, groupTotal, orderedDeckNumbers, parseDeckText } from './deck-builder-model.mjs?v=combined-sort';
 import { easeOut, motionTiming } from './ui-motion.mjs';
 
@@ -38,7 +38,7 @@ const copyStatus = byId('copy-status');
 const copyText = byId('copy-text');
 const analysisDialog = byId('deck-analysis');
 const more = byId('builder-more');
-const tournamentData = readJson('./data/tournament-decks.json', { cache: 'no-cache' });
+
 let deck;
 let cards = [];
 let matches = [];
@@ -49,7 +49,6 @@ let cardGroups = new Map();
 let unlimitedCopies = new Set();
 let cardDetails;
 let catalogUnavailable = false;
-let snapshotOnly = false;
 
 function renderDraft(next, nameOnly = false) {
   deck = next;
@@ -404,8 +403,11 @@ function renderDeck() {
   byId('deck-sections').replaceChildren(...sections);
   deckTab.textContent = `내 덱 · ${counts.join(' · ')}`;
   const status = byId('deck-check');
-  status.textContent = report.complete ? '기본 구성 충족' : '수량 또는 카드 구성을 확인하세요.';
-  status.dataset.complete = String(report.complete);
+  status.textContent = report.complete ? (report.verified ? '기본 구성 충족' : '수량 충족 · 미확인 카드 있음') : '수량 또는 카드 구성을 확인하세요.';
+  const unresolved = [...byId('deck-sections').querySelectorAll('.builder-line[data-printing]')]
+    .filter(({ dataset }) => dataset.printing && !findDeckCard(dataset.number, dataset.printing));
+  if (unresolved.length) status.append(' · 인쇄판 확인 필요 ' + unresolved.length + '장');
+  status.dataset.complete = String(report.complete && report.verified && !unresolved.length);
   const previewIssues = previewDeckIssues(deck, findDeckCard);
   const labels = [...previewIssues.values()].flatMap((entries) => [...entries]);
   const previewStatus = byId('deck-preview-status');
@@ -473,16 +475,15 @@ function renderCatalog(limit = pageSize) {
   });
   byId('catalog-status').textContent = catalogUnavailable ? '카드 목록을 불러오지 못했어요. 새로고침해 주세요.'
     : matches.length ? `카드 ${matches.length.toLocaleString('ko')}개` : '검색 결과가 없어요. 검색어나 필터를 바꿔 보세요.';
-  if (snapshotOnly) byId('catalog-status').append(' · 저장된 목록 · 확인된 종류와 색상으로 필터링');
   results.replaceChildren();
   visibleCount = 0;
   while (visibleCount < Math.min(limit, matches.length)) appendMatches();
   more.hidden = visibleCount >= matches.length;
 }
 
-function useCatalog(snapshot, live, previews) {
-  cardDetails = live ?? snapshot ?? { translations: {}, tagCatalog: new Map() };
-  cards = prepareCards(snapshot?.incoming ?? [], live?.incoming, previews, cardDetails.translations);
+function useCatalog(live, previews) {
+  cardDetails = live;
+  cards = prepareCards([], live.incoming, previews, cardDetails.translations);
   cardsByNumber = new Map();
   cardsByPrinting = new Map();
   cardGroups = new Map();
@@ -493,9 +494,15 @@ function useCatalog(snapshot, live, previews) {
     if (printing) {
       if (!cardsByPrinting.has(card.cardNumber)) cardsByPrinting.set(card.cardNumber, new Map());
       const variants = cardsByPrinting.get(card.cardNumber);
-      if (!variants.has(printing)) variants.set(printing, card);
+      const register = key => {
+        if (key) variants.set(key, variants.has(key) && variants.get(key) !== card ? null : card);
+      };
+      register(printing);
+      register(card.printingVariantKey);
+      const path = card.imageUrl?.split('/images/cardlist/')[1];
+      register(path);
       const imageKey = printingKey(card.image ?? card.imageUrl);
-      if (card.officialPrinting && imageKey && !variants.has(imageKey)) variants.set(imageKey, card);
+      if (!card.printingVariantKey) register(imageKey);
     }
     cardGroups.set(card.cardNumber, card.group);
     if (card.unlimitedCopies) unlimitedCopies.add(card.cardNumber);
@@ -504,7 +511,6 @@ function useCatalog(snapshot, live, previews) {
   const previous = focused.closest('.builder-tile')?.querySelector('.builder-add')?.dataset;
   search.disabled = type.disabled = color.disabled = false;
   includePreviews.disabled = !previews.length;
-  snapshotOnly = !live;
   catalogUnavailable = false;
   renderCatalog(Math.max(pageSize, visibleCount));
   renderDeck();
@@ -518,18 +524,14 @@ function useCatalog(snapshot, live, previews) {
 }
 
 async function loadCatalog() {
-  const liveResult = loadBuilderCardData().catch(() => null);
-  const [snapshot, previews] = await Promise.all([
-    loadSnapshot(tournamentData).catch(() => null),
-    readJson('./data/card-previews.json', { cache: 'no-cache' }).catch((error) => {
-      console.warn('선공개 카드 목록 로드 실패', error);
-      return [];
-    }),
-  ]);
-  if (snapshot || previews.length) useCatalog(snapshot, null, previews);
-  const live = await liveResult;
-  if (live) useCatalog(snapshot, live, previews);
-  else if (!snapshot && !previews.length) {
+  try {
+    const [live, previews] = await Promise.all([
+      loadBuilderCardData(),
+      readJson('./data/card-previews.json', { cache: 'no-cache' }).catch(() => []),
+    ]);
+    useCatalog(live, previews);
+  } catch (error) {
+    console.error('카드 목록 로드 실패', error);
     catalogUnavailable = true;
     renderCatalog();
   }
@@ -545,7 +547,7 @@ async function tournamentDraft() {
   const code = params.get('from')?.trim().toUpperCase();
   if (code) {
     showImportStatus('대회 덱 구성을 복사하는 중…');
-    const data = await tournamentData.catch(() => null);
+    const data = await readJson('./data/tournament-decks.json', { cache: 'no-cache' }).catch(() => null);
     const source = data?.decks.find((entry) => entry.code === code);
     if (source) {
       const images = await readJson('./data/deck-card-images.json').catch(() => ({}));
