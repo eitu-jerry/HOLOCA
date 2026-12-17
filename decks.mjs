@@ -184,5 +184,19 @@ for (const [id, delta] of [['deck-prev', -1], ['deck-next', 1]]) {
     status.scrollIntoView({ block: 'start' });
   });
 }
-bindTranslationToggle(() => { if (decks.length) render(); });
-load();
+const view = params.get('view');
+if (view === 'types' || view === 'cards') {
+  byId('deck-records').hidden = true;
+  const root = byId('discovery');
+  root.hidden = false;
+  for (const a of document.querySelectorAll('.deck-views a')) {
+    if (a.dataset.view === view) a.setAttribute('aria-current', 'page');
+    else a.removeAttribute('aria-current');
+  }
+  root.textContent = '대회 통계를 불러오는 중…';
+  import('./deck-discovery-view.mjs').then(({ mountDiscovery }) => mountDiscovery(root,view,params))
+    .catch(() => { root.textContent = '통계를 열지 못했어요. 페이지를 새로고침해 주세요.'; });
+} else {
+  bindTranslationToggle(() => { if (decks.length) render(); });
+  load();
+}

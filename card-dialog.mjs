@@ -1,3 +1,4 @@
+import { cardStatistics } from './deck-insights-view.mjs';
 import { bindArtworkResize } from './artwork-resize.mjs';
 import { previewLabel } from './card-previews.mjs';
 import { translatedField } from './card-data.mjs?v=effect-colors';
@@ -545,7 +546,7 @@ function showDetailArtwork(dialog, card, name, originalOnly, initiallyExpanded) 
   return toggle;
 }
 
-export function showCard(dialog, card, translations, tagCatalog, { expanded = false } = {}) {
+export function showCard(dialog, card, translations, tagCatalog, { expanded = false, getCard } = {}) {
   const originalOnly = !translationEnabled();
   const title = dialog.querySelector('#detail-title');
   title.replaceChildren(translationText('span', originalOnly ? card.translations.ja?.name || card.nameEntry : card.nameEntry));
@@ -602,6 +603,7 @@ export function showCard(dialog, card, translations, tagCatalog, { expanded = fa
     const deckLink = element('a', originalOnly ? 'このカードを採用した大会デッキ' : '이 카드를 채용한 대회 덱', 'secondary detail-deck-link');
     deckLink.href = deckCardListHref(card.cardNumber);
     actions.append(deckLink);
+    if (getCard) effects.append(cardStatistics(card.cardNumber, getCard));
   }
   if (actions.childElementCount) meta.append(actions);
   const link = element('a', originalOnly ? '公式カード情報' : '일본어 공식 카드 정보');

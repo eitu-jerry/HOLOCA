@@ -8,7 +8,7 @@ import { loadLibraryCardData } from './card-data.mjs?v=printing-audit';
 import { japanDate, previewLabel } from './card-previews.mjs';
 import { artworkSwipeDirection, featuredBoosters, libraryEmptyMessage } from './library-browse.mjs?v=artwork-swipe';
 import { deckSummary, deckTitle, recentDeckAdoption } from './deck-view.mjs?v=card-adoption';
-import { artwork, cardSections, showCard, translationText, types } from './card-dialog.mjs?v=artwork-resize';
+import { artwork, cardSections, showCard, translationText, types } from './card-dialog.mjs?v=deck-discovery';
 import { normalizeKoreanCardTerms } from './korean-card-terms.mjs?v=effect-colors';
 import { printingComparison } from './printing-comparison.mjs?v=artwork-resize';
 import { bindPrintingDrag } from './printing-drag.mjs?v=artwork-resize';
@@ -161,7 +161,7 @@ function renderDetailCard() {
 function renderOpenCard(expanded = false) {
   printingDrag?.dispose();
   printingDrag = undefined;
-  showCard(dialog, openCard, localTranslations, tagCatalog, { expanded });
+  showCard(dialog, openCard, localTranslations, tagCatalog, { expanded, getCard: n => printingsByNumber.get(n)?.[0] });
   const card = openCard;
   const effects = detailContent.querySelector('.effects');
   renderPrintingStrip(card, effects);

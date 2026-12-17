@@ -13,8 +13,8 @@
   <title>덱 구성 · 홀로카 카드 라이브러리</title>
   <link rel="preconnect" href="https://hololive-official-cardgame.com">
   <link rel="stylesheet" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
-  <link rel="stylesheet" href="./styles.css?v=touch-motion">
-  <script type="module" src="./deck-detail.mjs?v=artwork-resize"></script>
+  <link rel="stylesheet" href="./styles.css?v=deck-discovery">
+  <script type="module" src="./deck-detail.mjs?v=deck-discovery"></script>
 </head>
 <body>
   <a class="skip-link" href="#main-content">본문으로 건너뛰기</a>
@@ -40,6 +40,7 @@
         <div id="deck-meta"></div>
         <div class="deck-intro-actions">
           <a id="deck-build" class="builder-launch" hidden>이 덱으로 만들기</a>
+          <button id="deck-analyze" class="secondary" type="button" aria-haspopup="dialog" aria-controls="deck-analysis" hidden>덱 분석</button>
           <a id="deck-original" target="_blank" rel="noopener noreferrer" hidden></a>
         </div>
       </section>
@@ -55,6 +56,10 @@
       <div><a href="https://hololive-official-cardgame.com/cardlist/">공식 카드 목록</a> · <a href="https://hololivepro.com/en/terms/">COVER 2차 창작 가이드라인</a></div>
     </div>
   </footer>
+  <dialog id="deck-analysis" closedby="closerequest" aria-labelledby="analysis-title">
+    <div class="dialog-top"><h2 id="analysis-title">덱 분석</h2><form method="dialog"><button class="secondary" autofocus>닫기</button></form></div>
+    <div id="analysis-content"></div>
+  </dialog>
   <dialog id="detail" closedby="closerequest" aria-labelledby="detail-title">
     <div class="dialog-top"><h2 id="detail-title"></h2><form method="dialog"><button class="secondary">닫기</button></form></div>
     <div id="detail-content"></div>

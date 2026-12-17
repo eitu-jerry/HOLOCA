@@ -1,8 +1,9 @@
+import { createAnalysisView } from './deck-analysis-view.mjs';
 import { findPrinting } from './card-printing.mjs';
 import { bindCardModal } from './card-modal.mjs';
 import { deckEventName, deckListParams, deckSummary, deckTitle, element, groups } from './deck-view.mjs?v=deck-card-filter';
 import { loadCardData, translatedField } from './card-data.mjs?v=card-printings';
-import { clearCardDetailPresentation, showCard, translationText } from './card-dialog.mjs?v=artwork-resize';
+import { clearCardDetailPresentation, showCard, translationText } from './card-dialog.mjs?v=deck-discovery';
 import { bindTranslationToggle, translationEnabled } from './translation-view.mjs';
 
 const status = document.getElementById('deck-status');
@@ -12,6 +13,12 @@ const listParams = deckListParams(params);
 if (listParams.size) document.getElementById('deck-back').href = `./decks.html?${listParams}`;
 const dialog = document.getElementById('detail');
 const openModal = bindCardModal(dialog);
+const analysis = createAnalysisView(document.getElementById('deck-analysis'), {
+  originalOnly: () => !translationEnabled(),
+  translations: () => loadedDeck.translations,
+});
+const analyze = document.getElementById('deck-analyze');
+analyze.addEventListener('click', () => analysis.open(loadedDeck.deck, loadedDeck.catalog));
 let cardData;
 let cardRequest = 0;
 let openCard;
@@ -47,7 +54,7 @@ async function openDeckCard(button, number, name, imageUrl) {
     const card = match || (first && imageUrl ? { ...first, image: imageUrl, rarityCode: undefined } : first);
     if (card) {
       openCard = { number, card, translations, tagCatalog };
-      showCard(dialog, card, translations, tagCatalog);
+      showCard(dialog, card, translations, tagCatalog, { getCard: n => loadedDeck.catalog.get(n) });
     }
     else message.textContent = '이 카드의 상세 정보가 아직 등록되지 않았어요.';
   } catch (error) {
@@ -157,7 +164,9 @@ async function load() {
       originalNames[card.cardNumber] = card.translations.ja.name;
       images[card.cardNumber] ??= card.image;
     }
-    loadedDeck = { deck, names: data.cards, originalNames, images, translations: catalog.translations };
+    loadedDeck = { deck, names: data.cards, originalNames, images, translations: catalog.translations,
+      catalog: new Map(catalog.incoming.map(card => [card.cardNumber, card])) };
+    analyze.hidden = !loadedDeck.catalog.size;
     render(loadedDeck);
   } catch (error) {
     console.error('덱 구성 로드 실패', error);
@@ -168,7 +177,7 @@ async function load() {
 bindTranslationToggle(() => {
   if (dialog.open) {
     modeChangedInDialog = true;
-    if (openCard?.card) showCard(dialog, openCard.card, openCard.translations, openCard.tagCatalog);
+    if (openCard?.card) showCard(dialog, openCard.card, openCard.translations, openCard.tagCatalog, { getCard: n => loadedDeck.catalog.get(n) });
   } else if (loadedDeck) render(loadedDeck);
 });
 dialog.addEventListener('close', () => {

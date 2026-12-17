@@ -1,11 +1,12 @@
+import { createAnalysisView } from './deck-analysis-view.mjs';
 import { mountEditor } from './deck-editor.mjs';
-import { artwork, clearCardDetailPresentation, showCard, translationText, types } from './card-dialog.mjs?v=artwork-resize';
+import { artwork, clearCardDetailPresentation, showCard, translationText, types } from './card-dialog.mjs?v=deck-discovery';
 import { printingKey } from './card-printing.mjs';
 import { builderPrintingKey, previewDeckIssues, previewLabel } from './card-previews.mjs';
 import { bindCardModal } from './card-modal.mjs';
 import { element, groups } from './deck-view.mjs?v=type-review';
 import { loadBuilderCardData, prepareCards, readJson, searchKey } from './deck-builder-catalog.mjs?v=printing-audit';
-import { analyzeMainDeck, changeQuantity, createDeck, deckIssues, deckPrintings, deckText, groupTotal, orderedDeckNumbers, parseDeckText } from './deck-builder-model.mjs?v=combined-sort';
+import { changeQuantity, createDeck, deckIssues, deckPrintings, deckText, groupTotal, orderedDeckNumbers, parseDeckText } from './deck-builder-model.mjs?v=combined-sort';
 import { easeOut, motionTiming } from './ui-motion.mjs';
 
 const byId = (id) => document.getElementById(id);
@@ -38,6 +39,10 @@ const copyStatus = byId('copy-status');
 const copyText = byId('copy-text');
 const analysisDialog = byId('deck-analysis');
 const more = byId('builder-more');
+const analysis = createAnalysisView(analysisDialog, {
+  translations: () => cardDetails?.translations ?? {},
+  addCard: card => setQuantity('main_deck', card.cardNumber, 1, builderPrintingKey(card)),
+});
 
 let deck;
 let cards = [];
@@ -86,7 +91,7 @@ function openCard(card, opener, remove) {
   openModal(() => {
     opener.focus({ preventScroll: true });
     if (card.id || card.preview) {
-      showCard(dialog, card, cardDetails.translations, cardDetails.tagCatalog);
+      showCard(dialog, card, cardDetails.translations, cardDetails.tagCatalog, { getCard: n => cardsByNumber.get(n) });
     } else {
       showSavedCard(card);
     }
@@ -328,43 +333,6 @@ function bindRightClick(target, action) {
   });
 }
 
-function analysisRow(label, count, total, tone) {
-  const row = element('div', '', 'builder-analysis-row');
-  row.dataset.tone = tone;
-  const fraction = (count / total).toLocaleString('ko', { style: 'percent', maximumFractionDigits: 1 });
-  const bar = element('progress');
-  bar.max = total;
-  bar.value = count;
-  bar.setAttribute('aria-hidden', 'true');
-  const value = element('dd', `${count}장 · ${fraction}`);
-  value.append(bar);
-  row.append(element('dt', label), value);
-  return row;
-}
-
-function renderAnalysis() {
-  const { total, holomem, support, unknown, bloom } = analyzeMainDeck(deck, cardsByNumber);
-  const content = byId('analysis-content');
-  if (!total) {
-    content.replaceChildren(element('p', '메인 덱에 카드를 추가하면 구성 비율을 볼 수 있어요.', 'status'));
-    return;
-  }
-
-  const types = element('dl', '', 'builder-analysis-list');
-  types.append(analysisRow('홀로멤', holomem, total, 'holomem'),
-    analysisRow('서포트', support, total, 'support'));
-  if (unknown) types.append(analysisRow('종류 미확인', unknown, total, 'unknown'));
-  content.replaceChildren(element('h3', `메인 덱 구성 · ${total}장`), types);
-  if (holomem) {
-    const stages = element('dl', '', 'builder-analysis-list');
-    for (const [key, label] of Object.entries(bloomLabels)) {
-      stages.append(analysisRow(label, bloom[key], holomem, 'holomem'));
-    }
-    if (bloom.unknown) stages.append(analysisRow('단계 미확인', bloom.unknown, holomem, 'unknown'));
-    content.append(element('h3', `홀로멤 블룸 단계 · ${holomem}장`), stages);
-  }
-}
-
 function renderDeck() {
   const report = deckIssues(deck, cardGroups, unlimitedCopies);
   const sort = deckSort.querySelector('input:checked').value;
@@ -415,7 +383,7 @@ function renderDeck() {
   previewStatus.textContent = labels.some((label) => label.startsWith('선공개'))
     ? '선공개 카드가 포함된 연습용 덱입니다.' : '공식 목록 대조 대기 카드가 포함되어 있습니다.';
   analyzeButton.disabled = false;
-  if (analysisDialog.open) renderAnalysis();
+  if (analysisDialog.open) analysis.update(deck, cardsByNumber);
   copyButton.disabled = !groups.some(([key]) => groupTotal(deck[key]));
 }
 
@@ -626,8 +594,7 @@ more.addEventListener('click', () => {
   results.children[first]?.querySelector('button')?.focus();
 });
 analyzeButton.addEventListener('click', () => {
-  renderAnalysis();
-  analysisDialog.showModal();
+  analysis.open(deck, cardsByNumber);
 });
 deckSort.addEventListener('change', renderDeck);
 copyButton.addEventListener('click', async () => {

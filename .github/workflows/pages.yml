@@ -90,6 +90,8 @@ jobs:
           node scripts/configure-sync.mjs pages
           cp -- data/official-cards.json data/official-meta.mjs data/card-previews.json data/local-ko-translations.json data/deck-card-images.json data/extra-debut-cards.mjs _site/data/
           cp -- "$RUNNER_TEMP/tournament-decks.json" _site/data/tournament-decks.json
+          cp -- data/deck-strategies.json _site/data/
+          node scripts/build-deck-analysis.mjs _site/data/tournament-decks.json _site/data/deck-analysis.json
       - uses: actions/upload-pages-artifact@v4
         if: steps.news.outputs.publish == 'true' || steps.events.outputs.publish == 'true' || steps.decks.outputs.publish == 'true'
         with:
