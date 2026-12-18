@@ -1,11 +1,13 @@
-import { createAnalysisView } from './deck-analysis-view.mjs';
+import { cardCategories, populateEffectFilter } from './card-effects.mjs';
+import { cardTraits, populateTraitFilter } from './card-traits.mjs';
+import { createAnalysisView } from './deck-analysis-view.mjs?v=tournament-format';
 import { mountEditor } from './deck-editor.mjs';
-import { artwork, clearCardDetailPresentation, showCard, translationText, types } from './card-dialog.mjs?v=deck-discovery';
+import { artwork, clearCardDetailPresentation, showCard, translationText, types } from './card-dialog.mjs?v=tournament-format';
 import { printingKey } from './card-printing.mjs';
 import { builderPrintingKey, previewDeckIssues, previewLabel } from './card-previews.mjs';
 import { bindCardModal } from './card-modal.mjs';
 import { element, groups } from './deck-view.mjs?v=type-review';
-import { loadBuilderCardData, prepareCards, readJson, searchKey } from './deck-builder-catalog.mjs?v=printing-audit';
+import { loadBuilderCardData, prepareCards, readJson, searchKey } from './deck-builder-catalog.mjs?v=tournament-format';
 import { changeQuantity, createDeck, deckIssues, deckPrintings, deckText, groupTotal, orderedDeckNumbers, parseDeckText } from './deck-builder-model.mjs?v=combined-sort';
 import { easeOut, motionTiming } from './ui-motion.mjs';
 
@@ -20,6 +22,10 @@ const importStatus = byId('import-status');
 const search = byId('builder-search');
 const type = byId('builder-type');
 const color = byId('builder-color');
+const effect = byId('builder-effect');
+const trait = byId('builder-trait');
+populateEffectFilter(effect);
+populateTraitFilter(trait);
 const includePreviews = byId('builder-include-previews');
 const workspace = byId('builder-workspace');
 const deckTab = workspace.querySelector('.builder-switch [data-pane="deck"]');
@@ -439,6 +445,8 @@ function renderCatalog(limit = pageSize) {
       (selection === 'character' && ['character', 'buzzCharacter'].includes(card.cardTypeCode)) ||
       (selection === 'support' && card.group === 'main_deck' && card.cardTypeCode?.startsWith('support'));
     return typeMatches && (!color.value || card.colorCodes.includes(color.value)) &&
+      (!trait.value || cardTraits(card).includes(trait.value)) &&
+      (!effect.value || cardCategories(card).includes(effect.value)) &&
       (!query || card.searchValues.some((value) => value.includes(query)));
   });
   byId('catalog-status').textContent = catalogUnavailable ? '카드 목록을 불러오지 못했어요. 새로고침해 주세요.'
@@ -477,7 +485,7 @@ function useCatalog(live, previews) {
   }
   const focused = document.activeElement;
   const previous = focused.closest('.builder-tile')?.querySelector('.builder-add')?.dataset;
-  search.disabled = type.disabled = color.disabled = false;
+  search.disabled = type.disabled = color.disabled = effect.disabled = trait.disabled = false;
   includePreviews.disabled = !previews.length;
   catalogUnavailable = false;
   renderCatalog(Math.max(pageSize, visibleCount));
@@ -587,6 +595,8 @@ function updateSearch() {
 search.addEventListener('input', updateSearch);
 type.addEventListener('change', updateSearch);
 color.addEventListener('change', updateSearch);
+effect.addEventListener('change', updateSearch);
+trait.addEventListener('change', updateSearch);
 includePreviews.addEventListener('change', updateSearch);
 more.addEventListener('click', () => {
   const first = results.children.length;

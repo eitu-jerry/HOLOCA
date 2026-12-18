@@ -1,7 +1,31 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { deckCardCount, deckCardListHref, deckListParams, recentDeckAdoption } from '../deck-view.mjs';
+import { deckCardCount, deckCardListHref, deckListParams, recentDeckAdoption, tournamentInfo } from '../deck-view.mjs';
+
+test('tournament format and stage are independent, ignoring player names, titles and blocks', () => {
+  const { decks } = JSON.parse(readFileSync(new URL('../data/tournament-decks.json', import.meta.url)));
+  const byCode = code => decks.find(deck => deck.code === code);
+  for (const [code, format, stage] of [
+    ['7BB9X','trio','qualifier'], ['6LYS1','individual','qualifier'], ['6RLEH','trio','main'],
+    ['6882Y','individual','unknown'], ['1J9DM','unknown','qualifier'], ['Y6J9','trio','unknown'],
+    ['ZUA9A','individual','swiss'], ['DUKHN','individual','area'],
+  ]) {
+    const info = tournamentInfo(byCode(code));
+    assert.deepEqual([info.format,info.stage],[format,stage],code);
+  }
+  const cases = [
+    ['ショップ大会','1st A Block (Trio Final)','unknown','unknown'],
+    ['Trio Battle','Preliminary A 1st','trio','qualifier'],
+    ['店舗予選 [決勝ラウンド]','1st','unknown','main'],
+    ['本戦 個人戦','Qualifier 2nd','individual','qualifier'],
+    ['Individual Finals','3rd','individual','main'],
+  ];
+  for (const [event,placement,format,stage] of cases) {
+    const info = tournamentInfo({event,placement,title:'個人戦 トリオ 予選'});
+    assert.deepEqual([info.format,info.stage],[format,stage]);
+  }
+});
 
 test('card detail links to deck results by card number across printings', () => {
   const href = deckCardListHref('hBP01-104');
@@ -22,9 +46,9 @@ test('deck counts match the complete number across all deck groups', () => {
 });
 
 test('deck detail preserves card, search, rank, and page on return', () => {
-  const params = new URLSearchParams('card=hBP01-104&q=AZKi&rank=top4&page=2&code=ABCD');
+  const params = new URLSearchParams('card=hBP01-104&q=AZKi&rank=top4&page=2&code=ABCD&format=trio&stage=qualifier');
   assert.deepEqual(Object.fromEntries(deckListParams(params)), {
-    card: 'hBP01-104', q: 'AZKi', rank: 'top4', page: '2',
+    card: 'hBP01-104', q: 'AZKi', rank: 'top4', page: '2', format:'trio', stage:'qualifier',
   });
 });
 

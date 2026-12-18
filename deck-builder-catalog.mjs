@@ -1,7 +1,7 @@
 import { loadCardData, translatedField } from './card-data.mjs?v=printing-audit';
 import { mergeCardPreviews } from './card-previews.mjs';
 import { cardGroup } from './deck-builder-model.mjs';
-import { extraDebutNumbers } from './data/extra-debut-cards.mjs';
+import { cardTraits } from './card-traits.mjs';
 import { normalizeKoreanCardTerms } from './korean-card-terms.mjs?v=effect-colors';
 import {
   aliasesByCardNumber, aliasesByJapaneseCardName, aliasesByJapaneseNameFragment,
@@ -34,13 +34,7 @@ export function loadBuilderCardData() {
 }
 
 export function hasUnlimitedCopies(card) {
-  if (extraDebutNumbers.has(card.cardNumber)) return true;
-  if (card.cardTypeCode !== 'character') return false;
-  const japanese = card.translations.ja;
-  const extra = 'このホロメンはデッキに何枚でも入れられる';
-  const extraLines = [japanese?.extra, ...(japanese?.originalSections ?? [])
-    .filter(([label]) => label === 'エクストラ').map(([, text]) => text)];
-  return extraLines.some((line) => line?.includes(extra));
+  return cardTraits(card).includes('unlimited');
 }
 
 export function prepareCards(snapshot, live = [], previews = [], translations = {}) {

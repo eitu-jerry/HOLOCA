@@ -4,7 +4,7 @@ import { cardStats } from './deck-analysis.mjs';
 import { overview, recentFirsts } from './deck-discovery.mjs';
 import { element as el, deckCardListHref, oshiNames } from './deck-view.mjs';
 import { count, globalCardInfo, link, loadInsights, monthSelect, note, percent, typeLabel } from './deck-insights-view.mjs';
-import { adoption, table } from './deck-analysis-view.mjs';
+import { adoption, table } from './deck-analysis-view.mjs?v=tournament-format';
 
 const normalize = s => s.normalize('NFKC').toLowerCase().replace(/\s+/g,'');
 const mean = (group,key) => (group.totals[key]/group.size).toFixed(2);
@@ -123,7 +123,7 @@ export function mountDiscovery(root,view,params) {
       else url.searchParams.delete(k);
     }
     history.replaceState(history.state,'',url);
-    for (const a of document.querySelectorAll('.deck-views a:not([data-view="records"])')) {
+    for (const a of document.querySelectorAll('.deck-views :is([data-view="types"],[data-view="cards"])')) {
       a.href = './decks.html?' + new URLSearchParams({view:a.dataset.view,month:select.value});
     }
   }

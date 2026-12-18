@@ -1,6 +1,8 @@
+import { cardCategories, deckEffectCounts, deckTraitCounts, effectLabels } from './card-effects.mjs';
+import { cardTraits, traitLabels } from './card-traits.mjs';
 import { classify, suggestions, interactions } from './deck-discovery.mjs';
 import { loadInsights, percent, note, relatedCards } from './deck-insights-view.mjs';
-import { cardSections, types } from './card-dialog.mjs?v=deck-discovery';
+import { cardSections, types } from './card-dialog.mjs?v=tournament-format';
 import { element as el, deckCardListHref } from './deck-view.mjs';
 import { analyzeDeck, cardStats, differences, openingOdds, periodsFor, stages, supports } from './deck-analysis.mjs';
 
@@ -38,7 +40,7 @@ export function table(headers, rows) {
   return node;
 }
 
-function composition(root, analysis, nameOf) {
+function composition(root, { analysis, nameOf, deck, catalog }) {
   const { counts, total, members, cheer, unresolved } = analysis;
   if (!total) root.append(note('메인 덱에 카드를 추가하면 구성 비율을 볼 수 있어요.'));
   if (unresolved) root.append(note('분류를 확인하지 못한 카드 ' + unresolved + '장이 있어요. 일부 항목은 합계와 다를 수 있어요.'));
@@ -64,6 +66,19 @@ function composition(root, analysis, nameOf) {
     root.append(heading('서포트 구성'), table(['종류', '매수', '서포트 내', '메인 내'], rows),
       note('LIMITED는 각 종류에 포함돼요. 일반 서포트는 ' + (counts.support - counts.limited) + '장이에요.'));
   }
+  function appendCounts(label, totals, names, description) {
+    const rows = Object.entries(totals).sort((a, b) => b[1] - a[1]);
+    if (!rows.length) return;
+    const details = el('details', '', 'analysis-common');
+    details.append(el('summary', '메인 덱 ' + label + '별 매수 · ' + rows.length + '개 분류'),
+      note(description), table([label, '매수', '메인 내'],
+        rows.map(([kind, copies]) => [names[kind], copies + '장', percent(copies / total)])));
+    root.append(details);
+  }
+  appendCounts('효과', deckEffectCounts(deck.main_deck, catalog), effectLabels,
+    '한 카드가 여러 효과에 포함될 수 있어요. 같은 효과는 카드 한 장당 한 번만 세고 기본 특성은 제외해요.');
+  appendCounts('기본 특성', deckTraitCounts(deck.main_deck, catalog), traitLabels,
+    '카드 종류와 엑스트라에 따른 특성이에요. Buzz와 Spot은 위의 홀로멤 구성에도 포함돼요.');
   if (Object.keys(cheer).length) root.append(heading('엘 색상'),
     el('p', Object.entries(cheer).map(([k, n]) => (cheerLabels[k] ?? k) + ' ' + n + '장').join('  ·  ')));
 }
@@ -74,6 +89,7 @@ function cardReason(state, strategy, number) {
   if (!card) return '';
   const sections = cardSections(card, state.translations, { original: state.original, includeQa: false });
   for (const [title, entries, format] of sections) {
+    if ((title === '기타' || title === 'エクストラ') && cardTraits(card).length) continue;
     const effect = entries[format?.skill ? 1 : format ? 2 : 0];
     if (effect) return title + ' · ' + (effect.text ?? effect);
   }
@@ -158,6 +174,10 @@ export function adoption(root, state, group, strategy, onAdd, candidates) {
     summary.append(label, el('span', deck && !candidates ? current + '장' : classify(rate)), el('span', percent(rate)), el('span', modes.length ? modes.join('·') + '장' : '—'));
     detail.append(summary);
     const body = el('div', '', 'analysis-card-body');
+    const categories = cardCategories(card).map(id => effectLabels[id]);
+    if (categories.length) body.append(note('카드 효과 · ' + categories.join(' · ')));
+    const traits = cardTraits(card).map(id => traitLabels[id]);
+    if (traits.length) body.append(note('기본 특성 · ' + traits.join(' · ')));
     const reason = cardReason(state, strategy, number);
     if (reason) body.append(el('p', reason));
     const info = [used + '개 채용'];
@@ -230,18 +250,22 @@ function recommendations(root, state, group, strategy, onAdd, filters) {
   if (state.analysis.total >= 50) root.append(note('지금 추가하면 메인 덱이 50장을 넘어요. 추가 후 교체할 카드를 빼 주세요.'));
   const controls = el('div','','recommend-filters');
   const list = el('div');
-  const roleOf = row => row.role ?? '역할 미분류';
+  const roles = new Map(rows.map(row => {
+    const labels = cardCategories(state.catalog.get(row.number)).map(id => effectLabels[id]);
+    if (row.role) labels.unshift(row.role);
+    return [row.number,labels.length ? labels : ['역할 미분류']];
+  }));
   const hasPair = row => interactions(strategy,row.number,main).length > 0;
   function render() {
     const matching = rows.filter(row => (!filters.tier || filters.tier === row.tier) &&
-      (!filters.role || filters.role === roleOf(row)) && (!filters.pair || hasPair(row)));
+      (!filters.role || roles.get(row.number).includes(filters.role)) && (!filters.pair || hasPair(row)));
     list.replaceChildren();
     if (matching.length) adoption(list,state,group,strategy,onAdd,matching);
     else list.append(note('조건에 맞는 미채용 카드가 없어요. 분류나 역할을 바꿔 보세요.'));
   }
   for (const [key,title,values] of [
     ['tier','분류',['핵심','선택','특이 채용']],
-    ['role','역할',[...new Set(rows.map(roleOf))].sort((a,b)=>a.localeCompare(b,'ko'))],
+    ['role','역할',[...new Set([...roles.values()].flat())].sort((a,b)=>a.localeCompare(b,'ko'))],
   ]) {
     const select = el('select');
     select.setAttribute('aria-label','추천 ' + title);
@@ -321,7 +345,7 @@ export function createAnalysisView(dialog, { addCard, originalOnly = () => false
       meter.append(segment);
     }
     summary.replaceChildren(el('strong', '메인 덱 ' + total + '장'), split, meter);
-    if (selected === 0) return composition(panel, analysis, nameOf);
+    if (selected === 0) return composition(panel, state);
     if (deck.code && (total !== 50 || Object.values(deck.cheer_deck).reduce((a,b) => a+b,0) !== 20)) {
       panel.append(note('일부 카드가 누락된 대회 덱은 비교에서 제외해요. Deck Log 원본을 확인해 주세요.'));
       return;

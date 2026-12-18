@@ -16,7 +16,11 @@ PORTAL = "https://trecaportal.com"
 PUBLISHED = "https://eitu-jerry.github.io/HOLOCA/data/tournament-decks.json"
 GROUPS = (("oshi_cards", "推しホロメン", 1), ("main_deck", "メインデッキ", 50),
           ("cheer_deck", "エールデッキ", 20))
-RANK = re.compile(r"^(?:(?:Individual|Trio|Preliminary)(?: [A-Z])? )?(\d+)(?:st|nd|rd|th)\b")
+RANK = re.compile(
+    r"^(?:(?:Individual|Trio)(?: [A-Z])? )?"
+    r"(?:(?:Preliminary|Qualifier|Finals?)(?: [A-Z])? )?(\d+)(?:st|nd|rd|th)\b",
+    re.IGNORECASE,
+)
 CODE = re.compile(r"[A-Z0-9]{4,8}")
 
 

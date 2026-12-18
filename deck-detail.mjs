@@ -1,9 +1,9 @@
-import { createAnalysisView } from './deck-analysis-view.mjs';
+import { createAnalysisView } from './deck-analysis-view.mjs?v=tournament-format';
 import { findPrinting } from './card-printing.mjs';
 import { bindCardModal } from './card-modal.mjs';
-import { deckEventName, deckListParams, deckSummary, deckTitle, element, groups } from './deck-view.mjs?v=deck-card-filter';
+import { deckEventName, deckListParams, deckSummary, deckTitle, element, groups, tournamentLabels } from './deck-view.mjs?v=tournament-format';
 import { loadCardData, translatedField } from './card-data.mjs?v=card-printings';
-import { clearCardDetailPresentation, showCard, translationText } from './card-dialog.mjs?v=deck-discovery';
+import { clearCardDetailPresentation, showCard, translationText } from './card-dialog.mjs?v=tournament-format';
 import { bindTranslationToggle, translationEnabled } from './translation-view.mjs';
 
 const status = document.getElementById('deck-status');
@@ -104,7 +104,9 @@ function render({ deck, names, originalNames, translations, images }) {
   document.getElementById('deck-title').textContent = title;
   status.textContent = '';
   const meta = document.getElementById('deck-meta');
-  meta.replaceChildren(deckSummary(deck));
+  const summary = deckSummary(deck);
+  summary.append(tournamentLabels(deck));
+  meta.replaceChildren(summary);
   const event = element('p', '', 'deck-event');
   if (deck.event) event.append(deckEventName(deck.event));
   if (deck.title && deck.title !== title) event.append(deck.event ? ' · ' : '', deck.title);

@@ -1,3 +1,5 @@
+import { cardCategories, populateEffectFilter } from './card-effects.mjs';
+import { cardTraits, populateTraitFilter } from './card-traits.mjs';
 import { bindCardModal } from './card-modal.mjs';
 import { saveBrowseState } from './browse-state.mjs';
 import {
@@ -8,7 +10,7 @@ import { loadLibraryCardData } from './card-data.mjs?v=printing-audit';
 import { japanDate, previewLabel } from './card-previews.mjs';
 import { artworkSwipeDirection, featuredBoosters, libraryEmptyMessage } from './library-browse.mjs?v=artwork-swipe';
 import { deckSummary, deckTitle, recentDeckAdoption } from './deck-view.mjs?v=card-adoption';
-import { artwork, cardSections, showCard, translationText, types } from './card-dialog.mjs?v=deck-discovery';
+import { artwork, cardSections, showCard, translationText, types } from './card-dialog.mjs?v=tournament-format';
 import { normalizeKoreanCardTerms } from './korean-card-terms.mjs?v=effect-colors';
 import { printingComparison } from './printing-comparison.mjs?v=artwork-resize';
 import { bindPrintingDrag } from './printing-drag.mjs?v=artwork-resize';
@@ -25,6 +27,8 @@ const tagScope = byId('tag-scope');
 const type = byId('type');
 const productType = byId('product-type');
 const product = byId('product');
+const effect = byId('effect');
+const trait = byId('trait');
 const bloomLevel = byId('bloom-level');
 const refresh = byId('refresh');
 const status = byId('status');
@@ -50,8 +54,11 @@ let productCatalog = new Map();
 let printingsByNumber = new Map();
 let tournamentDecks;
 const params = new URLSearchParams(location.search);
-const filters = [search, type, productType, product, bloomLevel, tagSearch, tagScope];
+const filters = [search, type, productType, product, bloomLevel, tagSearch, tagScope, effect, trait];
 const renderedTextQueries = new Map();
+populateEffectFilter(effect, params.get('effect'));
+// Older links used the effect parameter for Spot and unlimited copies.
+populateTraitFilter(trait, params.get('trait') ?? params.get('effect'));
 includePreviews.checked = params.get('previews') === '1';
 search.value = params.get('q') ?? '';
 tagSearch.value = params.get('tag') ?? '';
@@ -435,7 +442,7 @@ function appendCards() {
 }
 
 const filterDefaults = { scope: 'any' };
-const filterLabels = ['검색', '카드 종류', '상품 종류', '수록 상품', '블룸 레벨', '태그', '태그 관계'];
+const filterLabels = ['검색', '카드 종류', '상품 종류', '수록 상품', '블룸 레벨', '태그', '태그 관계', '카드 효과', '기본 특성'];
 
 function updateFilters(control) {
   if (control === productType || !control) renderProductOptions(product.value);
@@ -531,6 +538,8 @@ function render() {
     (!selection || card.cardTypeCode === selection) &&
     (!selectedProduct || card.cardSets?.includes(selectedProduct)) &&
     (!selectedProductType || card.cardSets?.some((name) => productCatalog.get(name) === selectedProductType)) &&
+    (!effect.value || cardCategories(card).includes(effect.value)) &&
+    (!trait.value || cardTraits(card).includes(trait.value)) &&
     (!level || card.bloomLevelCode === level) &&
     (!filterTags || hasMatchingTag(card, filterTags, tagScope.value)) &&
     (!query || (mainTags && hasMatchingTag(card, mainTags)) ||
@@ -597,6 +606,8 @@ async function load() {
     }
     search.disabled = false;
     includePreviews.disabled = !cards.some((card) => card.preview);
+    effect.disabled = false;
+    trait.disabled = false;
     type.disabled = false;
     tagSearch.disabled = false;
     tagScope.disabled = false;

@@ -1,3 +1,5 @@
+import { analyzeCardEffects, effectLabels } from './card-effects.mjs';
+import { traitLabels } from './card-traits.mjs';
 import { cardStatistics } from './deck-insights-view.mjs';
 import { bindArtworkResize } from './artwork-resize.mjs';
 import { previewLabel } from './card-previews.mjs';
@@ -426,6 +428,25 @@ function originalSectionKey(heading) {
   return abilityTones.get(heading) ?? originalHeadings[heading] ?? heading;
 }
 
+function categoryLinks(kinds, isTrait = false) {
+  const key = isTrait ? 'trait' : 'effect';
+  const labels = isTrait ? traitLabels : effectLabels;
+  const links = element('div', '', isTrait ? 'trait-categories' : 'effect-categories');
+  links.setAttribute('role', 'group');
+  links.setAttribute('aria-label', isTrait ? '기본 특성별 카드 찾기' : '효과별 카드 찾기');
+  for (const kind of new Set(kinds)) {
+    const link = element('a', labels[kind]);
+    link.dataset[key] = kind;
+    link.href = './index.html?' + key + '=' + encodeURIComponent(kind);
+    if (document.body.classList.contains('builder-page')) {
+      link.target = '_blank';
+      link.rel = 'noopener';
+    }
+    links.append(link);
+  }
+  return links;
+}
+
 function appendEffects(parent, card, translations, sections, questions, tagPattern, originalOnly, hasLocal) {
   const japaneseEffects = hasLocal
     ? cardSections(card, translations, { original: true, includeQa: false }) : [];
@@ -439,10 +460,32 @@ function appendEffects(parent, card, translations, sections, questions, tagPatte
     candidates.push(section);
     matches.set(key, candidates);
   }
+  const profile = analyzeCardEffects(card);
+  const sources = { '효과':'ability', '능력':'ability', '기타':'extra', '아츠':'art', '키워드':'keyword' };
+  let artIndex = 0;
   const effects = sections.flatMap(([heading, lines, art]) => {
     const section = effectSection(heading, lines, tagPattern, art, originalOnly);
-    return section ? [[originalSectionKey(heading), section]] : [];
+    if (!section) return [];
+    const key = originalSectionKey(heading);
+    const source = sources[key] ?? key;
+    const index = source === 'art' ? artIndex++ : undefined;
+    const ability = profile.effects.find(e => e.source === source && e.index === index);
+    if (ability?.actions.length) {
+      section.append(categoryLinks(ability.actions.map(action => action.kind)));
+    }
+    return [[key,section]];
   });
+  if (profile.traits.length) {
+    const extra = effects.find(([key]) => key === '기타')?.[1];
+    const section = extra ?? element('div', '', 'effect-section');
+    const heading = originalOnly ? '基本特性' : '기본 특성';
+    if (extra) section.querySelector('h3').textContent = heading;
+    else {
+      section.append(element('h3', heading));
+      effects.push(['기타', section]);
+    }
+    section.append(categoryLinks(profile.traits, true));
+  }
   const counts = new Map();
   for (const [key] of effects) counts.set(key, (counts.get(key) ?? 0) + 1);
   const paired = new Set([...counts].filter(([key, count]) => matches.get(key)?.length === count).map(([key]) => key));

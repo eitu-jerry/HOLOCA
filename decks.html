@@ -12,8 +12,8 @@
   <link rel="icon" type="image/svg+xml" href="./icons/holoca.svg">
   <title>대회 덱 · 홀로카 카드 라이브러리</title>
   <link rel="stylesheet" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
-  <link rel="stylesheet" href="./styles.css?v=deck-discovery">
-  <script type="module" src="./decks.mjs?v=deck-discovery"></script>
+  <link rel="stylesheet" href="./styles.css?v=tournament-format">
+  <script type="module" src="./decks.mjs?v=tournament-format"></script>
 </head>
 <body>
   <a class="skip-link" href="#main-content">본문으로 건너뛰기</a>
@@ -38,13 +38,18 @@
       </section>
       <nav class="deck-views" aria-label="대회 덱 보기">
         <a href="./decks.html" data-view="records" aria-current="page">대회 기록</a>
+        <a href="./decks.html?view=winners" data-view="winners">우승 동향</a>
         <a href="./decks.html?view=types" data-view="types">덱 유형</a>
         <a href="./decks.html?view=cards" data-view="cards">카드 채용 통계</a>
       </nav>
       <section id="discovery" hidden></section>
       <div id="deck-records">
       <div class="deck-filters filter-panel">
-        <label>대회 덱 검색<input id="deck-search" name="q" type="search" autocomplete="off" spellcheck="false" placeholder="멤버, 대회, 덱 코드 또는 카드 번호…" disabled></label>
+        <div class="deck-event-filters">
+          <label>대회 덱 검색<input id="deck-search" name="q" type="search" autocomplete="off" spellcheck="false" placeholder="멤버, 대회, 덱 코드 또는 카드 번호…" disabled></label>
+          <label>경기 형식<select id="deck-format" name="format" disabled><option value="">모든 형식</option></select></label>
+          <label>대회 단계<select id="deck-stage" name="stage" disabled><option value="">모든 단계</option></select></label>
+        </div>
         <div id="deck-card-filter" hidden>
           <span id="deck-card-label"></span>
           <button id="deck-card-clear" class="secondary" type="button">카드 필터 해제</button>

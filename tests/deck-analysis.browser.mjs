@@ -48,6 +48,13 @@ try {
     await visible('35.5%');
     await checkWidth();
     await capture('composition');
+    await modal.getByText('메인 덱 효과별 매수').click();
+    await visible('드로우');
+    assert.doesNotMatch(await modal.locator('details[open]').innerText(), /매수 제한 없음|블룸 불가/);
+    await modal.getByText('메인 덱 기본 특성별 매수').click();
+    await visible('매수 제한 없음');
+    await checkWidth();
+    await capture('composition-effects');
     await tab('채용 카드');
     await modal.locator('[data-number="hBP09-098"] summary').click();
     await visible('190개');
