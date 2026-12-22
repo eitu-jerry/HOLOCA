@@ -21,6 +21,7 @@ function setup(t) {
   sql.exec(readFileSync(new URL('../worker/migrations/0001_init.sql', import.meta.url), 'utf8'));
   sql.exec(readFileSync(new URL('../worker/migrations/0002_venue_favorites.sql', import.meta.url), 'utf8'));
   sql.exec(readFileSync(new URL('../worker/migrations/0003_selections.sql', import.meta.url), 'utf8'));
+  sql.exec(readFileSync(new URL('../worker/migrations/0004_collection.sql', import.meta.url), 'utf8'));
   const DB = {
     prepare(query) {
       const stmt = sql.prepare(query);
@@ -321,4 +322,22 @@ test('personal selections merge across devices, stay private and remove independ
     await api('PUT', url, user.token, { items: [item] }, 400);
   await api('DELETE', url, other.token, { items: [items[1]] });
   assert.deepEqual((await api('GET', url, user.token)).items, [items[0], items[2]]);
+});
+
+test('collection updates are private, preserve other keys and reject stale quantity changes', async t => {
+  const { api, register } = setup(t);
+  const a = await register(), b = await register();
+  const second = await api('POST', '/login', null, { device, code: a.code });
+  const url = '/collection';
+  const key = 'own:hBP01-007:123', wish = 'wish:hBP01-007';
+  const put = (token, changes, status) => api('PUT', url, token, { changes }, status);
+  await api('GET', url, null, undefined, 401);
+  await put(a.token, [[key,0,3],[wish,0,5]]);
+  assert.deepEqual((await api('GET', url, second.token)).counts, {[key]:3,[wish]:5});
+  assert.deepEqual((await api('GET', url, b.token)).counts, {});
+  await put(second.token, [[key,0,4],[wish,5,6]],409);
+  for (const changes of [[[key,3,-1]],[[key,3,1.2]],[[key,3,1001]],[['bad',0,1]],[[key,3,1],[key,3,2]]])
+    await put(a.token,changes,400);
+  await put(second.token, [[key,3,0]]);
+  assert.deepEqual((await api('GET', url, a.token)).counts, {[wish]:5});
 });

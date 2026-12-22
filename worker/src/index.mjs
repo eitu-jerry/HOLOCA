@@ -236,6 +236,37 @@ async function route(request, env) {
     if (!meta.changes) fail(404, '연결된 기기를 찾지 못했습니다.');
     return { ok: true };
   }
+  if (path === '/collection' && ['GET', 'PUT'].includes(method)) {
+    if (method === 'PUT') {
+      const { changes } = await readBody(request);
+      const patch = {}, expected = {};
+      if (!Array.isArray(changes) || !changes.length || changes.length > 500)
+        fail(400, '저장할 카드 수를 확인해 주세요.');
+      for (const change of changes) {
+        if (!Array.isArray(change) || change.length !== 3) fail(400, '잘못된 수량 변경입니다.');
+        const [key, before, after] = change;
+        if (typeof key !== 'string' || !/^(own:h[A-Z]{1,8}\d{0,5}-\d{1,6}:[\w-]{1,100}|wish:h[A-Z]{1,8}\d{0,5}-\d{1,6})$/.test(key) ||
+            Object.hasOwn(patch, key) || ![before, after].every(n => Number.isInteger(n) && n >= 0 && n <= 1000))
+          fail(400, '카드 번호와 수량을 확인해 주세요.');
+        expected[key] = before;
+        patch[key] = after || null;
+      }
+      // Compare only the edited quantities and apply the entire patch atomically.
+      const row = await db.prepare(`INSERT INTO collection (user_id, counts)
+        SELECT s.user_id, json_patch(coalesce(c.counts, '{}'), ?)
+        FROM sessions s LEFT JOIN collection c ON c.user_id = s.user_id
+        WHERE s.id = ? AND s.created_at > ?
+        AND NOT EXISTS (SELECT 1 FROM json_each(?) e
+          WHERE coalesce(json_extract(c.counts, '$.' || e.key), 0) <> e.value)
+        AND length(json_patch(coalesce(c.counts, '{}'), ?)) <= 512000
+        ON CONFLICT(user_id) DO UPDATE SET counts = excluded.counts RETURNING counts`)
+        .bind(JSON.stringify(patch), session.id, Date.now() - sessionLifetime, JSON.stringify(expected), JSON.stringify(patch)).first();
+      if (!row) fail(409, '수량이 변경됐거나 저장 공간이 부족합니다. 목록을 새로고침해 주세요.');
+      return { counts: JSON.parse(row.counts) };
+    }
+    const row = await db.prepare('SELECT counts FROM collection WHERE user_id = ?').bind(userId).first();
+    return { counts: row ? JSON.parse(row.counts) : {} };
+  }
   if (path === '/selections' && ['GET', 'PUT', 'DELETE'].includes(method)) {
     if (method !== 'GET') {
       const { items } = await readBody(request);
