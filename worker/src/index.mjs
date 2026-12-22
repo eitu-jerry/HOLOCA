@@ -236,6 +236,37 @@ async function route(request, env) {
     if (!meta.changes) fail(404, '연결된 기기를 찾지 못했습니다.');
     return { ok: true };
   }
+  if (path === '/venues' && ['GET', 'PUT', 'DELETE'].includes(method)) {
+    if (method !== 'GET') {
+      const body = await readBody(request);
+      const names = method === 'PUT' ? body.venues : [body.venue];
+      if (!Array.isArray(names) || !names.length || names.length > 500 ||
+          names.some(name => typeof name !== 'string' || !name.trim() || name.length > 200 || name.includes('\0'))) {
+        fail(400, '대회장 이름을 확인해 주세요.');
+      }
+      const venues = [...new Set(names.map(name => name.trim().normalize().replace(/\s+/gu, ' ')))];
+      if (method === 'DELETE') {
+        await db.prepare(`DELETE FROM venue_favorites WHERE venue = ? AND user_id =
+          (SELECT user_id FROM sessions WHERE id = ? AND created_at > ?)`)
+          .bind(venues[0], session.id, Date.now() - sessionLifetime).run();
+      } else {
+        await db.prepare(`INSERT OR IGNORE INTO venue_favorites (user_id, venue)
+          SELECT s.user_id, j.value FROM sessions s, json_each(?) j
+          WHERE s.id = ? AND s.created_at > ?
+          AND (SELECT count(*) FROM (
+            SELECT venue FROM venue_favorites WHERE user_id = ?
+            UNION SELECT value FROM json_each(?)
+          )) <= 500`)
+          .bind(JSON.stringify(venues), session.id, Date.now() - sessionLifetime, userId, JSON.stringify(venues)).run();
+        const count = await db.prepare('SELECT count(*) AS total FROM venue_favorites WHERE user_id = ? AND venue IN (SELECT value FROM json_each(?))')
+          .bind(userId, JSON.stringify(venues)).first();
+        if (count.total !== venues.length) fail(409, '즐겨찾기는 최대 500개까지 저장할 수 있습니다.');
+      }
+    }
+    const { results } = await db.prepare('SELECT venue FROM venue_favorites WHERE user_id = ? ORDER BY venue')
+      .bind(userId).all();
+    return { venues: results.map(row => row.venue) };
+  }
   if (method === 'GET' && path === '/decks') {
     const { results } = await db.prepare('SELECT payload, version FROM decks WHERE user_id = ? AND payload IS NOT NULL ORDER BY rowid')
       .bind(userId).all();

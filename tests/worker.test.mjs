@@ -19,6 +19,7 @@ function setup(t) {
   const sql = new DatabaseSync(':memory:');
   t.after(() => sql.close());
   sql.exec(readFileSync(new URL('../worker/migrations/0001_init.sql', import.meta.url), 'utf8'));
+  sql.exec(readFileSync(new URL('../worker/migrations/0002_venue_favorites.sql', import.meta.url), 'utf8'));
   const DB = {
     prepare(query) {
       const stmt = sql.prepare(query);
@@ -286,4 +287,20 @@ test('a slow upload cannot finish saving after its device has been revoked', asy
   await writer.close();
   assert.equal((await saving).status, 401);
   assert.deepEqual(await api('GET', '/decks', owner.token), { decks: [] });
+});
+
+test('venue favorites are private, shared across devices and independent of current schedules', async t => {
+  const { api, register } = setup(t);
+  const a = await register(), b = await register();
+  const other = await api('POST', '/login', null, { device, code: a.code });
+  const path = '/venues';
+  await api('GET', path, null, undefined, 401);
+  for (const venues of [[], [' '], [123], ['x'.repeat(201)]])
+    await api('PUT', path, a.token, { venues }, 400);
+  await api('PUT', path, a.token, { venues: ['서울점', '대전점'] });
+  await api('PUT', path, other.token, { venues: ['서울점'] });
+  assert.deepEqual((await api('GET', path, other.token)).venues.sort(), ['대전점', '서울점']);
+  assert.deepEqual((await api('GET', path, b.token)).venues, []);
+  await api('DELETE', path, other.token, { venue: '서울점' });
+  assert.deepEqual((await api('GET', path, a.token)).venues, ['대전점']);
 });
