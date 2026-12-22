@@ -20,6 +20,7 @@ function setup(t) {
   t.after(() => sql.close());
   sql.exec(readFileSync(new URL('../worker/migrations/0001_init.sql', import.meta.url), 'utf8'));
   sql.exec(readFileSync(new URL('../worker/migrations/0002_venue_favorites.sql', import.meta.url), 'utf8'));
+  sql.exec(readFileSync(new URL('../worker/migrations/0003_selections.sql', import.meta.url), 'utf8'));
   const DB = {
     prepare(query) {
       const stmt = sql.prepare(query);
@@ -303,4 +304,21 @@ test('venue favorites are private, shared across devices and independent of curr
   assert.deepEqual((await api('GET', path, b.token)).venues, []);
   await api('DELETE', path, other.token, { venue: '서울점' });
   assert.deepEqual((await api('GET', path, a.token)).venues, ['대전점']);
+});
+
+test('personal selections merge across devices, stay private and remove independently', async t => {
+  const { api, register } = setup(t);
+  const user = await register(), stranger = await register();
+  const other = await api('POST', '/login', null, { device, code: user.code });
+  const url = '/selections';
+  await api('GET', url, null, undefined, 401);
+  const items = ['oshi:星街すいせい', 'card:hBP01-007', 'deck:ZUA9A'];
+  await api('PUT', url, user.token, { items });
+  await api('PUT', url, other.token, { items: [items[0]] });
+  assert.deepEqual((await api('GET', url, other.token)).items, items);
+  assert.deepEqual((await api('GET', url, stranger.token)).items, []);
+  for (const item of ['other:x', 'card:', 'deck: ', 5, 'oshi:' + 'x'.repeat(201)])
+    await api('PUT', url, user.token, { items: [item] }, 400);
+  await api('DELETE', url, other.token, { items: [items[1]] });
+  assert.deepEqual((await api('GET', url, user.token)).items, [items[0], items[2]]);
 });

@@ -236,6 +236,32 @@ async function route(request, env) {
     if (!meta.changes) fail(404, '연결된 기기를 찾지 못했습니다.');
     return { ok: true };
   }
+  if (path === '/selections' && ['GET', 'PUT', 'DELETE'].includes(method)) {
+    if (method !== 'GET') {
+      const { items } = await readBody(request);
+      if (!Array.isArray(items) || !items.length || items.length > 500 ||
+          items.some(item => typeof item !== 'string' || !/^(oshi|card|deck):\S.{0,199}$/u.test(item) ||
+            item.includes('\0') || item !== item.trim())) fail(400, '저장할 항목을 확인해 주세요.');
+      const values = JSON.stringify([...new Set(items)]);
+      const cutoff = Date.now() - sessionLifetime;
+      if (method === 'DELETE') {
+        await db.prepare(`DELETE FROM selections WHERE user_id =
+          (SELECT user_id FROM sessions WHERE id = ? AND created_at > ?)
+          AND item IN (SELECT value FROM json_each(?))`).bind(session.id, cutoff, values).run();
+      } else {
+        await db.prepare(`INSERT OR IGNORE INTO selections (user_id, item)
+          SELECT s.user_id, j.value FROM sessions s, json_each(?) j
+          WHERE s.id = ? AND s.created_at > ? AND
+          (SELECT count(*) FROM (SELECT item FROM selections WHERE user_id = ?
+            UNION SELECT value FROM json_each(?))) <= 5000`)
+          .bind(values, session.id, cutoff, userId, values).run();
+      }
+    }
+    const { results } = await db.prepare(`SELECT item FROM selections WHERE user_id =
+      (SELECT user_id FROM sessions WHERE id = ? AND created_at > ?) ORDER BY rowid`)
+      .bind(session.id, Date.now() - sessionLifetime).all();
+    return { items: results.map(row => row.item) };
+  }
   if (path === '/venues' && ['GET', 'PUT', 'DELETE'].includes(method)) {
     if (method !== 'GET') {
       const body = await readBody(request);
