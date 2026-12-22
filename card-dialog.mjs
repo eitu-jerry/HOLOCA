@@ -1,3 +1,4 @@
+import { cardInventory } from './collection-ui.mjs';
 import { selectionButton } from './selection-ui.mjs';
 import { analyzeCardEffects, effectLabels } from './card-effects.mjs';
 import { traitLabels } from './card-traits.mjs';
@@ -653,6 +654,7 @@ export function showCard(dialog, card, translations, tagCatalog, { expanded = fa
     if (getCard) effects.append(cardStatistics(card.cardNumber, getCard));
   }
   if (actions.childElementCount) meta.append(actions);
+  if (card.cardNumber) meta.append(cardInventory(card));
   const link = element('a', originalOnly ? '公式カード情報' : '일본어 공식 카드 정보');
   link.href = `${official}/cardlist/?id=${encodeURIComponent(card.id)}`;
   link.target = '_blank';

@@ -1,3 +1,5 @@
+import { inventoryAnalysis } from './collection-ui.mjs';
+import { collection } from './collection-store.mjs';
 import { cardCategories, deckEffectCounts, deckTraitCounts, effectLabels } from './card-effects.mjs';
 import { cardTraits, traitLabels } from './card-traits.mjs';
 import { classify, suggestions, interactions } from './deck-discovery.mjs';
@@ -305,7 +307,13 @@ export function createAnalysisView(dialog, { addCard, originalOnly = () => false
     tabNames.push('추천 카드');
     tabs.classList.add('builder-analysis-tabs');
   }
+  const inventoryTab = tabNames.length;
+  tabNames.push('보유 카드');
+  collection.addEventListener('change', () => {
+    if (dialog.open && selected === inventoryTab) render();
+  });
   const controls = tabNames.map((label, i) => action(label, () => {
+    if (i === inventoryTab) collection.start();
     selected = i;
     message.textContent = '';
     dialog.scrollTop = 0;
@@ -345,6 +353,7 @@ export function createAnalysisView(dialog, { addCard, originalOnly = () => false
       meter.append(segment);
     }
     summary.replaceChildren(el('strong', '메인 덱 ' + total + '장'), split, meter);
+    if (selected === inventoryTab) return inventoryAnalysis(panel, state);
     if (selected === 0) return composition(panel, state);
     if (deck.code && (total !== 50 || Object.values(deck.cheer_deck).reduce((a,b) => a+b,0) !== 20)) {
       panel.append(note('일부 카드가 누락된 대회 덱은 비교에서 제외해요. Deck Log 원본을 확인해 주세요.'));

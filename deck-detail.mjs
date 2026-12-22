@@ -52,7 +52,7 @@ async function openDeckCard(button, number, name, imageUrl) {
     const variants = incoming.filter((card) => card.cardNumber === number);
     const match = imageUrl && (variants.find(({ image }) => image === imageUrl) ?? findPrinting(variants, imageUrl));
     const first = variants[0];
-    const card = match || (first && imageUrl ? { ...first, image: imageUrl, rarityCode: undefined } : first);
+    const card = match || (first && imageUrl ? { ...first, image: imageUrl, rarityCode: undefined, unknownPrinting: true } : first);
     if (card) {
       openCard = { number, card, translations, tagCatalog };
       showCard(dialog, card, translations, tagCatalog, { getCard: n => loadedDeck.catalog.get(n) });

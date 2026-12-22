@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="theme-color" content="#131c1d">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="HOLOCA">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png">
+  <link rel="icon" type="image/svg+xml" href="./icons/holoca.svg">
+  <title>컬렉션 · 내 HOLOCA</title>
+  <link rel="stylesheet" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+  <link rel="stylesheet" href="./styles.css?v=touch-motion">
+  <link rel="stylesheet" href="./account.css">
+  <script type="module" src="./site-account.mjs"></script>
+  <script type="module" src="./collection.mjs"></script>
+</head>
+<body class="profile-page collection-page">
+  <a class="skip-link" href="#main-content">본문으로 건너뛰기</a>
+  <header class="masthead">
+    <div class="shell bar">
+      <a class="brand" href="./"><span class="mark" aria-hidden="true"></span><span translate="no">HOLOCA</span></a>
+      <nav class="site-nav" aria-label="라이브러리 메뉴">
+        <a href="./">카드 라이브러리</a>
+        <a href="./decks.html">대회 덱</a>
+        <a href="./deck-builder.html">덱 빌더</a>
+        <a href="./news.html">소식·일정</a>
+        <a href="./rules.html">게임 규칙</a>
+      </nav>
+      <button id="open-account" class="secondary" type="button" aria-haspopup="dialog" disabled>내 HOLOCA</button>
+    </div>
+  </header>
+  <div class="shell">
+    <main id="main-content" tabindex="-1">
+      <a href="./my.html">← 내 HOLOCA</a>
+      <header class="profile-heading">
+        <h1>컬렉션</h1>
+        <span id="stock-mode"></span>
+        <button id="merge-stock" class="secondary" hidden>기기 기록 복사</button>
+      </header>
+      <nav class="inventory-links" aria-label="보유 카드 기준 대회 덱">
+        <a href="./decks.html?stock=ready">바로 구성 가능 →</a>
+        <a href="./decks.html?stock=near">1~5장 부족 →</a>
+        <a href="./decks.html?stock=oshi">내 오시 덱 →</a>
+      </nav>
+      <div id="stock-summary"><strong id="stock-count"></strong>
+        <progress id="stock-progress" aria-label="판본 수집률" max="1" value="0"></progress>
+        <span id="stock-rate"></span>
+      </div>
+      <div class="stock-tools">
+        <label>카드 검색<input id="stock-search" type="search" placeholder="이름, 번호, 레어리티"></label>
+        <details id="stock-filter-options"><summary>상품·멤버 필터</summary>
+        <label>수록 상품<select id="stock-product"><option value="">전체 상품</option></select></label>
+        <label>멤버<select id="stock-member"><option value="">전체 멤버</option><option value="mine">내 오시</option></select></label>
+        </details>
+      </div>
+      <div class="stock-views" role="group" aria-label="카드 보기">
+        <button class="secondary" data-view="all">전체</button>
+        <button class="secondary" data-view="owned">보유</button>
+        <button class="secondary" data-view="missing">미보유</button>
+        <button class="secondary" data-view="wish">위시리스트</button>
+      </div>
+      <p id="stock-guide">보유는 판본별로, 목표는 같은 번호의 합계로 입력하세요.</p>
+      <button id="export-stock" class="secondary" hidden>장보기 목록 저장 (.txt)</button>
+      <p id="stock-status" role="status">카드를 불러오는 중…</p>
+      <button id="retry-stock" class="secondary" hidden>다시 시도</button>
+      <div id="stock-list"></div>
+      <button id="stock-more" class="secondary" hidden>더 보기</button>
+    </main>
+  </div>
+  <footer class="site-footer">
+    <div class="shell library-attribution">
+      <div>HOLOCA는 비공식 팬 사이트입니다. 운영자는 이 사이트에 대해 권리를 주장하지 않습니다.</div>
+      <div>hololive OFFICIAL CARD GAME © COVER</div>
+    </div>
+  </footer>
+</body>
+</html>

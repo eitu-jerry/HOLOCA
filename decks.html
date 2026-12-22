@@ -53,6 +53,18 @@
           <label>경기 형식<select id="deck-format" name="format" disabled><option value="">모든 형식</option></select></label>
           <label>대회 단계<select id="deck-stage" name="stage" disabled><option value="">모든 단계</option></select></label>
         </div>
+        <div class="stock-filter">
+          <label>보유 카드 기준
+            <select id="deck-stock" name="stock">
+              <option value="">전체 덱</option>
+              <option value="ready">바로 구성 가능</option>
+              <option value="near">1~5장 부족</option>
+              <option value="rate">보유율 높은 순</option>
+              <option value="oshi">내 오시 · 보유율순</option>
+            </select>
+          </label>
+          <a href="./collection.html">컬렉션 관리 →</a>
+        </div>
         <div id="deck-card-filter" hidden>
           <span id="deck-card-label"></span>
           <button id="deck-card-clear" class="secondary" type="button">카드 필터 해제</button>

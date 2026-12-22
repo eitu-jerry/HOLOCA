@@ -1,3 +1,7 @@
+import { collection } from './collection-store.mjs';
+import { coverage } from './collection-model.mjs';
+import { selections, startSelections } from './selection-ui.mjs';
+import './site-account.mjs';
 import { selectionButton } from './selection-ui.mjs';
 import { readBrowsePage, saveBrowseState } from './browse-state.mjs';
 import { deckCardCount, deckEventName, deckListParams, deckSummary, deckTitle, element, formatDeckDate,
@@ -27,7 +31,10 @@ const status = byId('deck-status');
 const pageSize = 24;
 let decks = [];
 const params = new URLSearchParams(location.search);
-const filters = [search, rank, card, format, stage];
+const stock = byId('deck-stock');
+stock.value = params.get('stock') || '';
+if (stock.selectedIndex < 0) stock.value = '';
+const filters = [search, rank, card, format, stage, stock];
 search.value = params.get('q') ?? '';
 card.value = (params.get('card') ?? '').trim();
 byId('deck-card-filter').hidden = !card.value;
@@ -39,7 +46,7 @@ function normalize(text) {
   return text.normalize('NFKC').toLocaleLowerCase('ko').replace(/\s+/g, '');
 }
 
-function deckEntry(deck, quantity) {
+function deckEntry(deck, quantity, result) {
   const item = element('li', '', 'deck-entry');
   const description = element('div', '', 'deck-row-copy');
   const title = deckTitle(deck);
@@ -48,6 +55,8 @@ function deckEntry(deck, quantity) {
   code.translate = false;
   heading.append(element('strong', title), code, tournamentLabels(deck));
   description.append(heading);
+  if (result) description.append(element('small', '보유 ' + result.held + ' / ' + result.required +
+    '장 · ' + (result.complete ? '바로 구성 가능' : (result.required - result.held) + '장 부족'), 'stock-result'));
   if (deck.event) {
     const event = element('small');
     event.append(deckEventName(deck.event));
@@ -80,8 +89,15 @@ function render() {
       : stage.value && deck.info.stage !== stage.value) continue;
     if (query && !deck.searchValues.some((value) => value.includes(query))) continue;
     const quantity = card.value ? deckCardCount(deck, card.value) : 0;
-    if (!card.value || quantity > 0) matches.push({ deck, quantity });
+    if (card.value && !quantity) continue;
+    if (stock.value === 'oshi' && !selections.items.includes('oshi:' + deck.oshi)) continue;
+    const result = stock.value ? coverage(deck, collection.owned) : null;
+    if (result && !result.full) continue;
+    if (stock.value === 'ready' && !result.complete) continue;
+    if (stock.value === 'near' && (result.complete || result.required - result.held > 5)) continue;
+    matches.push({ deck, quantity, result });
   }
+  if (stock.value) matches.sort((a,b) => b.result.held - a.result.held);
   const pageCount = Math.max(1, Math.ceil(matches.length / pageSize));
   page = Math.min(Math.max(page, 1), pageCount);
   saveBrowseState(filters, page);
@@ -96,9 +112,15 @@ function render() {
       ? '수집된 대회 덱에 이 카드의 채용 기록이 없어요.'
       : '검색 결과가 없어요. 검색어나 필터를 바꿔 보세요.';
   }
+  if (stock.value && !collection.ready) {
+    matches.length = 0;
+    result = collection.error || '컬렉션을 불러오는 중…';
+  } else if (stock.value === 'oshi' && !selections.items.some(key => key.startsWith('oshi:'))) {
+    result = '내 HOLOCA 마이페이지에서 오시를 선택하세요.';
+  } else if (stock.value && !matches.length) result = '조건에 맞는 대회 덱이 없습니다. 보유 수량이나 다른 필터를 확인하세요.';
   status.textContent = label ? `${label} · ${result}` : result;
   byId('deck-list').replaceChildren(
-    ...matches.slice((page - 1) * pageSize, page * pageSize).map(({ deck, quantity }) => deckEntry(deck, quantity)),
+    ...matches.slice((page - 1) * pageSize, page * pageSize).map(({ deck, quantity, result }) => deckEntry(deck, quantity, result)),
   );
   byId('deck-pages').hidden = pageCount < 2;
   byId('deck-page').textContent = `${page} / ${pageCount}`;
@@ -216,5 +238,15 @@ if (view === 'types' || view === 'cards' || view === 'winners') {
     .catch(() => { root.textContent = '통계를 열지 못했어요. 페이지를 새로고침해 주세요.'; });
 } else {
   bindTranslationToggle(() => { if (decks.length) render(); });
+  if (stock.value) collection.start();
+  if (stock.value === 'oshi') startSelections();
+  stock.onchange = () => {
+    page = 1;
+    if (stock.value) collection.start();
+    if (stock.value === 'oshi') startSelections();
+    render();
+  };
+  collection.addEventListener('change', () => { if (stock.value && decks.length) render(); });
+  selections.addEventListener('change', () => { if (stock.value === 'oshi' && decks.length) render(); });
   load();
 }

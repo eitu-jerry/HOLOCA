@@ -1,3 +1,4 @@
+import { collection, connectCollection } from './collection-store.mjs';
 import { connectSelections, sessionChanged } from './selection-ui.mjs';
 import { VenueFavorites, guestKey } from './venue-favorites.mjs';
 
@@ -44,7 +45,7 @@ function downloadCode(code) {
   ctx.font = 'bold 74px monospace';
   ctx.fillText(code, 68, 240, 944);
   ctx.font = '32px sans-serif';
-  ctx.fillText('이 코드로 내 덱에 접근할 수 있습니다. 다른 사람과 공유하지 마세요.', 68, 360, 944);
+  ctx.fillText('이 코드로 계정에 접근할 수 있습니다. 다른 사람과 공유하지 마세요.', 68, 360, 944);
   const link = document.createElement('a');
   link.download = 'HOLOCA-code.png';
   link.href = canvas.toDataURL();
@@ -91,6 +92,7 @@ function loadTurnstile() {
 }
 
 export function mountAccount({ api, button, beforeChange = () => true, onChange = () => {}, onSessionChange = onChange, importLocal, localCount = () => 0 }) {
+  connectCollection(api);
   connectSelections(api);
   const favorites = new VenueFavorites(api);
   const dialog = element('dialog');
@@ -124,6 +126,7 @@ export function mountAccount({ api, button, beforeChange = () => true, onChange 
   };
 
   function updateButton() {
+    collection.sessionChanged();
     sessionChanged();
     if (favorites.owner !== api.session) favorites.dispatchEvent(new Event('sessionchange'));
     button.textContent = '내 HOLOCA';
@@ -219,7 +222,7 @@ export function mountAccount({ api, button, beforeChange = () => true, onChange 
     });
     show('개인 코드를 보관해 주세요', element('p', '이 화면을 닫으면 코드를 다시 볼 수 없습니다.'),
       value, actions(copy, action('이미지 저장', () => downloadCode(code))),
-      element('p', '코드를 아는 사람은 누구나 내 덱과 개인 설정을 확인하고 변경할 수 있습니다. 안전한 곳에 보관해 주세요.', 'account-warning'),
+      element('p', '코드를 아는 사람은 누구나 내 덱, 컬렉션과 개인 설정을 확인하고 변경할 수 있습니다. 안전한 곳에 보관해 주세요.', 'account-warning'),
       action('코드를 보관했습니다', home, true));
     backupPending = true;
   }
@@ -245,7 +248,7 @@ export function mountAccount({ api, button, beforeChange = () => true, onChange 
     form.append(actions(action('취소', home), submit));
     const explanation = login ? '다른 기기에서 발급받은 개인 코드를 입력해 주세요.'
       : register ? '개인 코드와 연결된 기기를 모두 잃으면 계정 데이터를 복구할 수 없습니다. 이 기기에 저장한 덱은 로그인 후 직접 업로드할 수 있습니다.'
-      : '본인의 다른 기기에서 직접 만든 QR 코드인지 확인해 주세요. 연결하면 두 기기에서 같은 덱을 보고 수정할 수 있습니다.';
+      : '본인의 다른 기기에서 직접 만든 QR 코드인지 확인해 주세요. 연결하면 두 기기에서 덱과 컬렉션을 함께 보고 수정할 수 있습니다.';
     show(login ? '개인 코드 로그인' : register ? '새 개인 코드 만들기' : 'QR 코드로 연결', element('p', explanation), form);
     form.onsubmit = event => {
       event.preventDefault();
@@ -314,7 +317,7 @@ export function mountAccount({ api, button, beforeChange = () => true, onChange 
       name.append(element('small', new Date(session.createdAt).toLocaleString('ko-KR') + ' 연결'));
       const current = session.id === api.session.sessionId;
       item.append(name, current ? element('strong', '이 기기') : action('연결 해제', async () => {
-        if (!confirm('이 기기의 덱 접근 권한을 해제하시겠어요?')) return;
+        if (!confirm('이 기기의 계정 접근 권한을 해제하시겠어요?')) return;
         await api.revoke(session.id);
         item.remove();
         message.textContent = '해당 기기의 연결을 해제했습니다.';
@@ -384,13 +387,13 @@ export function mountAccount({ api, button, beforeChange = () => true, onChange 
 
   function home() {
     if (!api.configured) {
-      show('내 HOLOCA', element('p', '현재 덱, 오시 설정과 즐겨찾기는 이 기기에만 저장됩니다. 기기 간 동기화는 아직 설정되지 않았습니다.'));
+      show('내 HOLOCA', element('p', '현재 덱, 컬렉션, 오시 설정과 즐겨찾기는 이 기기에만 저장됩니다. 기기 간 동기화는 아직 설정되지 않았습니다.'));
     } else if (!api.session) {
-      show('내 HOLOCA', element('p', '로그인 없이 덱, 오시 설정과 즐겨찾기를 이 기기에 저장할 수 있습니다. 여러 기기에서 동기화하려면 개인 코드로 로그인하세요.'),
+      show('내 HOLOCA', element('p', '로그인 없이 덱, 컬렉션, 오시 설정과 즐겨찾기를 이 기기에 저장할 수 있습니다. 여러 기기에서 동기화하려면 개인 코드로 로그인하세요.'),
         actions(action('개인 코드 로그인', () => authenticate('login'), true), action('새 개인 코드 만들기', () => authenticate('register'))),
         element('p', '이미 연결된 기기가 있다면 해당 기기에서 ‘다른 기기 연결’을 누른 후 이 기기의 카메라로 QR 코드를 스캔해 주세요.', 'account-note'));
     } else {
-      show('내 HOLOCA', element('p', '이 기기가 연결되었습니다. 덱, 오시 설정과 즐겨찾기를 다른 기기에서도 불러올 수 있습니다.'),
+      show('내 HOLOCA', element('p', '이 기기가 연결되었습니다. 덱, 컬렉션, 오시 설정과 즐겨찾기를 다른 기기에서도 불러올 수 있습니다.'),
         actions(action('다른 기기 연결', pair, true), action('연결된 기기', devices)));
       const count = localCount();
       if (count) {
@@ -403,7 +406,9 @@ export function mountAccount({ api, button, beforeChange = () => true, onChange 
     }
     const profile = element('a', '마이페이지 →', 'secondary account-profile');
     profile.href = './my.html';
-    body.prepend(profile, action('즐겨찾기 대회장', async () => {
+    const inventory = element('a', '컬렉션 · 위시리스트', 'secondary account-profile');
+    inventory.href = './collection.html';
+    body.prepend(profile, inventory, action('즐겨찾기 대회장', async () => {
       await favorites.refresh();
       venueList();
     }));

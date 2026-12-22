@@ -34,7 +34,7 @@ export function formatDeckDate(value) {
 
 export function deckListParams(source) {
   const params = new URLSearchParams();
-  for (const name of ['card', 'q', 'rank', 'format', 'stage', 'page']) {
+  for (const name of ['card', 'q', 'rank', 'format', 'stage', 'stock', 'page']) {
     const value = source.get(name);
     if (value) params.set(name, value);
   }

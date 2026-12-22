@@ -150,3 +150,71 @@
 .profile-page main > p:empty { display: none; }
 @media(max-width: 48rem) { .profile-cards { grid-template-columns: repeat(3,minmax(0,1fr)); } }
 @media(max-width: 32rem) { .profile-cards { grid-template-columns: repeat(2,minmax(0,1fr)); } }
+
+/* Collection and deck coverage */
+.inventory-links, .stock-filter, .stock-views {
+  display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1.25rem; margin-block: 1rem;
+}
+.inventory-links a, .stock-filter a { display: inline-flex; align-items: center; min-height: 2.75rem; }
+.stock-filter { margin: 0; font-size: var(--text-label); }
+.stock-filter label { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
+.stock-result, .deck-entry .stock-result { color: var(--accent); }
+.stock-views { gap: .4rem; }
+.stock-views [aria-pressed=true] { color: var(--accent); background: var(--nav-selection); border-color: var(--accent); }
+.stock-tools, #stock-summary { display: grid; gap: .8rem; align-items: center; }
+.stock-tools { grid-template-columns: 1fr 1.25fr 1fr; }
+#stock-filter-options { display: contents; }
+#stock-filter-options::details-content { display: contents; }
+#stock-filter-options summary { display: none; }
+.stock-tools label { min-width: 0; display: grid; gap: .3rem; }
+.stock-tools :is(input,select) { width: 100%; }
+#stock-summary { grid-template-columns: auto 1fr auto; padding: 1rem; background: var(--panel); border-top: 3px solid var(--accent); margin-bottom: 1.25rem; }
+#stock-summary strong { font-size: var(--text-title); }
+#stock-rate, #stock-guide, .stock-tools, .stock-entry span, .stock-entry a { font-size: var(--text-label); }
+#stock-guide, .stock-entry span { color: var(--muted); }
+#stock-summary progress, .coverage-line progress { min-width: 0; width: 100%; accent-color: var(--accent); }
+#stock-list { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 0 1.75rem; }
+.stock-entry { display: grid; grid-template-columns: 5rem minmax(0,1fr) auto; align-items: center; gap: .75rem; padding: 1rem 0; border-top: 1px solid var(--line); }
+.stock-entry > div { display: grid; gap: .35rem; overflow-wrap: anywhere; }
+.stock-entry > a { min-width: 0; }
+.stock-entry .art { font-size: var(--text-tag); text-align: center; }
+.quantity { display: grid; grid-template-columns: minmax(2rem,1fr) 2.75rem 3.4rem 2.75rem; align-items: center; gap: .15rem; font-size: var(--text-label); }
+.quantity :is(input,button) { text-align: center; padding: 0; height: 2.75rem; min-height: 2.75rem; border-radius: .25rem; }
+.quantity input { appearance: textfield; width: 100%; font-variant-numeric: tabular-nums; }
+.quantity input::-webkit-inner-spin-button { appearance: none; }
+.card-inventory { margin-top: .75rem; border-top: 1px solid var(--line); font-size: var(--text-label); }
+.card-inventory summary { padding: .7rem 0; cursor: pointer; color: var(--accent); }
+.card-inventory .quantity { margin-bottom: .4rem; }
+#stock-more { display: block; margin: 1.2rem auto; }
+#stock-more[hidden] { display: none; }
+#deck-analysis .analysis-tabs { display: flex; flex-wrap: wrap; }
+#deck-analysis .analysis-tabs button { flex: 1 0 auto; min-height: 2.75rem; padding-inline: .35rem; }
+.coverage-line { display: grid; grid-template-columns: 4rem minmax(0,1fr) 6rem; align-items: center; gap: .75rem; margin-block: .65rem; }
+.coverage-line span:last-child { text-align: right; }
+.shortage-row { display: flex; justify-content: space-between; gap: 1rem; font-size: var(--text-label); border-top: 1px solid var(--line); padding-block: .75rem; }
+.shortage-row a { overflow-wrap: anywhere; }
+.shortage-row strong { flex: none; }
+@media(max-width: 62rem) { #stock-list { grid-template-columns: minmax(0,1fr); } }
+@media(max-width: 40rem) {
+  .collection-page main { margin-top: .8rem; }
+  .collection-page .inventory-links, .stock-views { margin: .5rem 0; }
+  .collection-page .masthead .site-nav { flex-wrap: nowrap; overflow-x: auto; }
+  .collection-page .masthead .site-nav a { flex: 1 0 auto; padding-inline: .35rem; }
+  .stock-tools { grid-template-columns: minmax(0,1fr) auto; align-items: end; }
+  #stock-filter-options { display: block; }
+  #stock-filter-options::details-content { display: block; }
+  #stock-filter-options:not([open]) label { display: none; }
+  #stock-filter-options summary { display: list-item; cursor: pointer; padding: .7rem .25rem; color: var(--accent); }
+  #stock-filter-options[open] { grid-column: 1/-1; }
+  #stock-filter-options label { margin-bottom: .5rem; }
+  .stock-tools:has(details[open]) > label { grid-column: 1/-1; }
+  #stock-status, #stock-guide { margin: .6rem 0; font-size: var(--text-meta); }
+
+  #stock-summary { grid-template-columns: 1fr auto; }
+  #stock-summary progress { grid-column: 1/-1; grid-row: 2; }
+  .stock-entry { grid-template-columns: 4.5rem minmax(0,1fr); }
+  .stock-quantities { grid-column: 1/-1; }
+  .stock-views .secondary { flex: 1 0 auto; padding-inline: .45rem; }
+  .inventory-links { gap: 0 .9rem; font-size: var(--text-label); }
+  #deck-analysis .analysis-tabs button { font-size: var(--text-meta); }
+}
