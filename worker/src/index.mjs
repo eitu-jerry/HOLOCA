@@ -187,6 +187,46 @@ async function writeDeck(db, sessionId, id, method, { deck, version }) {
   return Response.json({ current: row.payload ? deckRow(row) : null }, { status: 409 });
 }
 
+async function tournamentRecords(db, session, request) {
+  const owner = '(SELECT user_id FROM sessions WHERE id = ? AND created_at > ?)';
+  if (request.method === 'GET') {
+    const { results } = await db.prepare(`SELECT payload, version FROM tournament_records WHERE user_id = ${owner}`)
+      .bind(session.id, Date.now() - sessionLifetime).all();
+    return { rows: results.map(row => ({ ...JSON.parse(row.payload), version: row.version })) };
+  }
+  const { entry, id, version } = await readBody(request);
+  const validId = value => typeof value === 'string' && /^[\w-]{1,100}$/.test(value);
+  if (version !== '' && !validId(version)) fail(400, '저장 버전을 확인해 주세요.');
+  const conflict = '다른 기기에서 변경된 기록입니다. 최신 목록을 확인해 주세요.';
+  if (request.method === 'DELETE') {
+    if (!validId(id) || !version) fail(400, '삭제할 기록을 확인해 주세요.');
+    const { meta } = await db.prepare(`DELETE FROM tournament_records WHERE user_id = ${owner} AND id = ? AND version = ?`)
+      .bind(session.id, Date.now() - sessionLifetime, id, version).run();
+    if (!meta.changes) fail(409, conflict);
+    return { ok: true };
+  }
+  const text = (v, n) => typeof v === 'string' && v.length <= n;
+  if (!record(entry) || !validId(entry.id) || !text(entry.shop,200) || !entry.shop.trim() ||
+      !['monthly','casual','other'].includes(entry.kind) || !text(entry.startsAt,32) ||
+      !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\+09:00$/.test(entry.startsAt) || !Number.isFinite(Date.parse(entry.startsAt)) ||
+      !text(entry.url,300) || (entry.url && !/^https:\/\/www\.en\.bushi-navi\.com\/event\?organizerId=\d+&seriesId=\d+#detail$/.test(entry.url)) ||
+      !text(entry.deck,100) || !text(entry.note,1000) || typeof entry.played !== 'boolean' ||
+      !Array.isArray(entry.rounds) || entry.rounds.length > 32 || (!entry.played && entry.rounds.length) ||
+      entry.rounds.some(r => !record(r) || !text(r.opponent,80) || !['win','loss','draw'].includes(r.result) || Object.keys(r).length !== 2) ||
+      Object.keys(entry).length !== 9) fail(400, '대회 정보와 라운드 결과를 확인해 주세요.');
+  const next = crypto.randomUUID();
+  const cutoff = Date.now() - sessionLifetime;
+  const stmt = version
+    ? db.prepare(`UPDATE tournament_records SET payload = ?, version = ? WHERE user_id = ${owner} AND id = ? AND version = ?`)
+      .bind(JSON.stringify(entry), next, session.id, cutoff, entry.id, version)
+    : db.prepare(`INSERT INTO tournament_records (user_id, id, payload, version)
+       SELECT user_id, ?, ?, ? FROM sessions WHERE id = ? AND created_at > ?
+       ON CONFLICT(user_id,id) DO NOTHING`).bind(entry.id, JSON.stringify(entry), next, session.id, cutoff);
+  const { meta } = await stmt.run();
+  if (!meta.changes) fail(409, conflict);
+  return { ...entry, version: next };
+}
+
 async function route(request, env) {
   const { pathname: path } = new URL(request.url);
   const { method } = request;
@@ -236,6 +276,7 @@ async function route(request, env) {
     if (!meta.changes) fail(404, '연결된 기기를 찾지 못했습니다.');
     return { ok: true };
   }
+  if (path === '/records' && ['GET','PUT','DELETE'].includes(method)) return tournamentRecords(db, session, request);
   if (path === '/collection' && ['GET', 'PUT'].includes(method)) {
     if (method === 'PUT') {
       const { changes } = await readBody(request);

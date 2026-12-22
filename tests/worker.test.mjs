@@ -22,6 +22,7 @@ function setup(t) {
   sql.exec(readFileSync(new URL('../worker/migrations/0002_venue_favorites.sql', import.meta.url), 'utf8'));
   sql.exec(readFileSync(new URL('../worker/migrations/0003_selections.sql', import.meta.url), 'utf8'));
   sql.exec(readFileSync(new URL('../worker/migrations/0004_collection.sql', import.meta.url), 'utf8'));
+  sql.exec(readFileSync(new URL('../worker/migrations/0005_records.sql', import.meta.url), 'utf8'));
   const DB = {
     prepare(query) {
       const stmt = sql.prepare(query);
@@ -340,4 +341,23 @@ test('collection updates are private, preserve other keys and reject stale quant
     await put(a.token,changes,400);
   await put(second.token, [[key,3,0]]);
   assert.deepEqual((await api('GET', url, a.token)).counts, {[wish]:5});
+});
+
+test('tournament records sync by account, reject stale edits and unsafe links', async t => {
+  const {api,register} = setup(t);
+  const a = await register(), b = await register();
+  const other = await api('POST','/login',null,{device,code:a.code});
+  const item = {id:'manual-123',shop:'서울',kind:'monthly',startsAt:'2026-12-22T17:30:00+09:00',url:'',
+    deck:'소라',played:true,rounds:[{opponent:'미오',result:'win'}],note:''};
+  const put = (entry,version='',status=200) => api('PUT','/records',a.token,{entry,version},status);
+  await api('GET','/records',null,undefined,401);
+  for (const bad of [{url:'javascript:x'},{rounds:[{result:'bad'}]},{played:false},{shop:''}]) await put({...item,...bad},'',400);
+  const saved = await put(item);
+  await put(item,'',409);
+  assert.deepEqual((await api('GET','/records',b.token)).rows,[]);
+  assert.deepEqual((await api('GET','/records',other.token)).rows,[saved]);
+  const edited = await put({...item,note:'결승'},saved.version);
+  await put(item,saved.version,409);
+  await api('DELETE','/records',other.token,{id:item.id,version:edited.version});
+  assert.deepEqual((await api('GET','/records',a.token)).rows,[]);
 });
