@@ -2890,3 +2890,30 @@ input::placeholder { color: var(--muted); opacity: 1; }
   .builder-filters { gap: .5rem .35rem; }
   .builder-filters select { padding-inline: .2rem; }
 }
+
+/* Tournament venue favorites */
+#events-filter:not([hidden]) {
+  display: grid;
+  grid-template-columns: auto minmax(6rem, 1fr);
+  gap: .25rem .75rem;
+  align-items: end;
+}
+#events-filter label { grid-column: 2; grid-row: 1; }
+#favorite-only { grid-row: 2; min-height: 2.75rem; }
+#favorite-only[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+.event-entry { position: relative; }
+.event-entry .venue-star {
+  position: absolute;
+  inset: 0 0 auto auto;
+  width: 2.75rem;
+  height: 2.75rem;
+  padding: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 1.4rem;
+  border: 0;
+}
+.venue-star[aria-pressed="true"], .venue-star:hover { color: var(--accent); }
+.venue-star:focus-visible { outline-offset: -3px; }
+.events-grid td .event-link, .events-agenda .event-entry .event-link { padding-inline-end: 2.8rem; }
+#venue-error { color: #ff9aa7; }

@@ -41,11 +41,24 @@ export class SyncApi {
     this.session = null;
     try {
       this.storage = storage ?? globalThis.localStorage;
-      const session = JSON.parse(this.storage.getItem(this.key));
-      if (this.configured && session?.token && session.userId && session.sessionId) this.session = session;
+      this.restoreSession();
     } catch {
       /* The editor can still work in memory. */
     }
+  }
+
+  restoreSession() {
+    if (!this.configured || !this.storage) return false;
+    let saved;
+    try {
+      saved = JSON.parse(this.storage.getItem(this.key));
+    } catch {
+      return false;
+    }
+    const next = saved?.token && saved.userId && saved.sessionId ? saved : null;
+    if (JSON.stringify(next) === JSON.stringify(this.session)) return false;
+    this.session = next;
+    return true;
   }
 
   async call(path, method = 'GET', body, authenticated = true) {

@@ -72,3 +72,18 @@
 .account-devices li:first-child { padding-top: 0; }
 .account-devices :is(button, strong) { flex: none; }
 .account-devices small { display: block; color: var(--muted); font-size: var(--text-tag); }
+
+#open-account { white-space: nowrap; }
+#account-dialog .account-error { color: var(--builder-error, #ff9aa7); }
+@media (max-width: 64rem) {
+  .masthead .bar { flex-wrap: wrap; padding-block-start: .4rem; }
+  .masthead .site-nav { width: 100%; order: 1; }
+  .masthead .site-nav a { flex-grow: 1; justify-content: center; }
+}
+@media (max-width: 25rem) {
+  .masthead .bar { column-gap: .4rem; }
+  .masthead .translation-toggle { font-size: .75rem; gap: .2rem; }
+  #open-account { padding-inline: .45rem; font-size: .8rem; }
+}
+.venue-list span { overflow-wrap: anywhere; }
+.account-actions a.secondary { display: inline-flex; align-items: center; justify-content: center; }

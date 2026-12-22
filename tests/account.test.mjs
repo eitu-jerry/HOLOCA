@@ -36,3 +36,14 @@ test('unrelated navigation is preserved and ambiguous pairing fragments are scru
     assert.equal(browser.location.href, page + '?deck=42');
   }
 });
+
+test('each page offers one optional account entry in its masthead', async () => {
+  const { readFile } = await import('node:fs/promises');
+  for (const page of ['index', 'decks', 'deck', 'deck-builder', 'news', 'events', 'rules']) {
+    const html = await readFile(new URL('../' + page + '.html', import.meta.url), 'utf8');
+    assert.equal(html.match(/id="open-account"/g)?.length, 1, page);
+    assert.ok(html.split('</header>')[0].includes('id="open-account"'), page);
+    assert.ok(html.includes('./account.css'), page);
+    assert.equal(html.includes('./site-account.mjs'), page !== 'deck-builder', page);
+  }
+});

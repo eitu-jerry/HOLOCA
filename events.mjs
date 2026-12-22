@@ -1,3 +1,5 @@
+import { favorites } from './site-account.mjs';
+import { venueName } from './venue-favorites.mjs';
 import { formatUpdateTime } from "./update-time.mjs";
 
 const agenda = document.querySelector("#events-agenda");
@@ -13,6 +15,21 @@ const periodNav = document.querySelector("#events-period");
 const periodLabel = document.querySelector("#events-period-label");
 const previous = document.querySelector("#events-prev");
 const next = document.querySelector("#events-next");
+
+const only = document.querySelector('#favorite-only');
+const venueError = document.querySelector('#venue-error');
+let favoriteOnly = new URLSearchParams(location.search).get('favorites') === '1';
+
+function reportError(error) {
+  venueError.hidden = false;
+  venueError.textContent = error.message;
+}
+
+function updateStar(button) {
+  const selected = favorites.names.includes(button.dataset.venue);
+  button.setAttribute('aria-pressed', String(selected));
+  button.textContent = selected ? '★' : '☆';
+}
 
 const labels = { monthly: "먼슬리", casual: "캐주얼" };
 
@@ -65,13 +82,37 @@ function eventLink(event, showTime = false) {
     link.append(time);
   }
   link.append(shop, details);
-  return link;
+  const entry = document.createElement('div');
+  entry.className = 'event-entry';
+  const star = document.createElement('button');
+  star.type = 'button';
+  star.className = 'venue-star';
+  star.dataset.venue = venueName(event.shop);
+  star.setAttribute('aria-label', event.shop + ' 즐겨찾기');
+  updateStar(star);
+  star.onclick = async () => {
+    venueError.hidden = true;
+    const buttons = document.querySelectorAll('.venue-star');
+    buttons.forEach(button => { button.disabled = true; });
+    try {
+      await favorites.set(event.shop, !favorites.names.includes(star.dataset.venue));
+    } catch (error) {
+      reportError(error);
+    } finally {
+      buttons.forEach(button => { button.disabled = false; });
+      if (star.isConnected) star.focus({ preventScroll: true });
+      else only.focus({ preventScroll: true });
+    }
+  };
+  entry.append(link, star);
+  return entry;
 }
 
 function render(events) {
   const bySlot = new Map();
   const byDate = new Map();
   for (const event of events) {
+    if (favoriteOnly && !favorites.names.includes(venueName(event.shop))) continue;
     if (kind.value && event.kind !== kind.value) continue;
     const slot = event.startsAt.slice(0, 16);
     if (!bySlot.has(slot)) bySlot.set(slot, []);
@@ -125,13 +166,18 @@ function render(events) {
     for (const time of times) {
       const cell = document.createElement("td");
       const slot = bySlot.get(`${date}T${time}`) ?? [];
-      cell.append(...slot.map(eventLink));
+      cell.append(...slot.map(event => eventLink(event)));
       row.append(cell);
     }
     return row;
   }));
 
   status.textContent = bySlot.size ? "" : "표시할 예정 대회가 없습니다.";
+  if (!bySlot.size && favoriteOnly) {
+    status.textContent = favorites.names.length
+      ? '즐겨찾기한 대회장에 조건에 맞는 예정 대회가 없습니다.'
+      : '즐겨찾기한 대회장이 없습니다. 필터를 끄고 매장 옆 ☆을 눌러 추가하세요.';
+  }
   status.hidden = bySlot.size > 0;
   scroll.hidden = bySlot.size === 0;
   agenda.hidden = bySlot.size === 0;
@@ -157,21 +203,38 @@ try {
     scroll.scrollLeft = 0;
   }
 
-  if (periods.length) {
-    periodNav.hidden = false;
-    showPeriod();
-    previous.addEventListener("click", () => {
-      periodIndex -= 1;
-      showPeriod();
-    });
-    next.addEventListener("click", () => {
-      periodIndex += 1;
-      showPeriod();
-    });
-    kind.addEventListener("change", () => render(periods[periodIndex].events));
-  } else {
-    render([]);
+  function showSchedule() {
+    only.setAttribute('aria-pressed', String(favoriteOnly));
+    only.textContent = (favoriteOnly ? '★' : '☆') + ' 즐겨찾기만 보기';
+    periodNav.hidden = favoriteOnly || !periods.length;
+    if (favoriteOnly || !periods.length) render(upcoming);
+    else showPeriod();
   }
+
+  previous.onclick = () => { periodIndex--; showPeriod(); };
+  next.onclick = () => { periodIndex++; showPeriod(); };
+  kind.onchange = showSchedule;
+  only.onclick = () => {
+    favoriteOnly = !favoriteOnly;
+    const url = new URL(location.href);
+    if (favoriteOnly) url.searchParams.set('favorites', '1');
+    else url.searchParams.delete('favorites');
+    history.replaceState(history.state, '', url);
+    showSchedule();
+  };
+  favorites.addEventListener('change', () => {
+    if (favoriteOnly) showSchedule();
+    else document.querySelectorAll('.venue-star').forEach(updateStar);
+  });
+  const refresh = () => {
+    venueError.hidden = true;
+    favorites.refresh().catch(reportError);
+  };
+  favorites.addEventListener('sessionchange', refresh);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
+  window.addEventListener('online', refresh);
+  showSchedule();
+  refresh();
 
   const fetched = new Date(fetchedAt);
   if (Number.isFinite(fetched.getTime())) {

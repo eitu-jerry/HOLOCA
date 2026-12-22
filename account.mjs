@@ -1,3 +1,5 @@
+import { VenueFavorites, guestKey } from './venue-favorites.mjs';
+
 export function pairingURL(href, ticket) {
   const url = new URL('./deck-builder.html', href);
   url.hash = new URLSearchParams({ pair: ticket });
@@ -87,7 +89,8 @@ function loadTurnstile() {
   });
 }
 
-export function mountAccount({ api, button, beforeChange, onChange, importLocal, localCount }) {
+export function mountAccount({ api, button, beforeChange = () => true, onChange = () => {}, onSessionChange = onChange, importLocal, localCount = () => 0 }) {
+  const favorites = new VenueFavorites(api);
   const dialog = element('dialog');
   dialog.id = 'account-dialog';
   dialog.setAttribute('aria-labelledby', 'account-title');
@@ -112,9 +115,17 @@ export function mountAccount({ api, button, beforeChange, onChange, importLocal,
   let widget;
   let expiryTimer;
 
+  const onExpired = api.onExpired;
+  api.onExpired = () => {
+    onExpired?.();
+    updateButton();
+  };
+
   function updateButton() {
+    if (favorites.owner !== api.session) favorites.dispatchEvent(new Event('sessionchange'));
+    button.textContent = '내 HOLOCA';
     button.dataset.connected = String(Boolean(api.session));
-    button.title = api.session ? '연결된 기기와 개인 코드 관리' : '개인 코드로 다른 기기와 덱 동기화';
+    button.title = api.session ? '즐겨찾기와 연결된 기기 관리' : '즐겨찾기 관리 및 개인 코드 로그인';
   }
 
   function clear() {
@@ -339,15 +350,44 @@ export function mountAccount({ api, button, beforeChange, onChange, importLocal,
     await onChange();
   }
 
+  function venueList() {
+    const list = element('ul', '', 'account-devices venue-list');
+    const note = element('p', api.session ? '연결된 기기와 동기화됩니다.' : '이 기기에만 저장됩니다.', 'account-note');
+    const schedule = element('a', '대회 일정 보기', 'secondary');
+    schedule.href = './events.html?favorites=1';
+    show('즐겨찾기 대회장', note, list);
+    for (const venue of favorites.names) {
+      const row = element('li');
+      const remove = action('해제', async () => {
+        await favorites.set(venue, false);
+        venueList();
+      });
+      remove.setAttribute('aria-label', venue + ' 즐겨찾기 해제');
+      row.append(element('span', venue), remove);
+      list.append(row);
+    }
+    if (!favorites.names.length) {
+      list.append(element('li', '즐겨찾기한 대회장이 없습니다. 일정에서 매장 옆 ☆을 눌러 추가하세요.'));
+      schedule.href = './events.html';
+    }
+    if (api.session && favorites.guest().some(name => !favorites.names.includes(name))) {
+      body.append(action('이 기기의 즐겨찾기 복사', async () => {
+        await favorites.addGuest();
+        venueList();
+      }));
+    }
+    body.append(actions(schedule, action('돌아가기', home)));
+  }
+
   function home() {
     if (!api.configured) {
-      show('내 HOLOCA', element('p', '현재 이 기기에만 덱을 저장할 수 있습니다. 기기 간 동기화는 아직 설정되지 않았습니다.'));
+      show('내 HOLOCA', element('p', '현재 덱과 즐겨찾기는 이 기기에만 저장됩니다. 기기 간 동기화는 아직 설정되지 않았습니다.'));
     } else if (!api.session) {
-      show('내 HOLOCA', element('p', '개인 코드로 로그인하면 여러 기기에서 저장한 덱을 함께 사용할 수 있습니다.'),
+      show('내 HOLOCA', element('p', '로그인 없이 덱과 즐겨찾기를 이 기기에 저장할 수 있습니다. 여러 기기에서 동기화하려면 개인 코드로 로그인하세요.'),
         actions(action('개인 코드 로그인', () => authenticate('login'), true), action('새 개인 코드 만들기', () => authenticate('register'))),
         element('p', '이미 연결된 기기가 있다면 해당 기기에서 ‘다른 기기 연결’을 누른 후 이 기기의 카메라로 QR 코드를 스캔해 주세요.', 'account-note'));
     } else {
-      show('내 HOLOCA', element('p', '이 기기가 연결되었습니다. 저장한 덱을 다른 기기에서도 불러올 수 있습니다.'),
+      show('내 HOLOCA', element('p', '이 기기가 연결되었습니다. 덱과 즐겨찾기를 다른 기기에서도 불러올 수 있습니다.'),
         actions(action('다른 기기 연결', pair, true), action('연결된 기기', devices)));
       const count = localCount();
       if (count) {
@@ -358,6 +398,10 @@ export function mountAccount({ api, button, beforeChange, onChange, importLocal,
       }
       body.append(actions(action('개인 코드 재발급', rotate), action('로그아웃', logout)));
     }
+    body.prepend(action('즐겨찾기 대회장', async () => {
+      await favorites.refresh();
+      venueList();
+    }));
   }
 
   async function open(ticket) {
@@ -374,11 +418,30 @@ export function mountAccount({ api, button, beforeChange, onChange, importLocal,
     const ticket = takePairingTicket(window);
     if (ticket) open(ticket);
   });
+  function syncSession() {
+    if (!api.restoreSession()) return;
+    clear();
+    dialog.close();
+    updateButton();
+    onSessionChange();
+  }
+  window.addEventListener('storage', event => {
+    if (event.key === guestKey && !api.session) {
+      favorites.refresh();
+      if (dialog.open && body.querySelector('.venue-list')) venueList();
+    }
+    if (event.key === api.key || event.key === null) syncSession();
+  });
+  window.addEventListener('pageshow', event => {
+    if (event.persisted) syncSession();
+  });
   button.onclick = () => open();
+  button.disabled = false;
   updateButton();
   if (incomingTicket) {
     const ticket = incomingTicket;
     incomingTicket = null;
     open(ticket);
   }
+  return favorites;
 }

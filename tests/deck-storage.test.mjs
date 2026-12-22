@@ -180,3 +180,21 @@ test('a blocked local write leaves the original guest deck unchanged', async () 
   await assert.rejects(store.save({ ...saved.deck, name: 'new' }, saved), /저장 공간/);
   assert.deepEqual(store.cached(), [saved]);
 });
+
+test('open pages adopt login, account switches and logout without writing a session back', () => {
+  const storage = new Memory();
+  const api = new SyncApi({ url: 'https://sync.example', storage });
+  for (const id of ['one', 'two']) {
+    const session = { userId: id, sessionId: id, token: 'test-' + id };
+    storage.setItem(api.key, JSON.stringify(session));
+    assert.equal(api.restoreSession(), true);
+    assert.deepEqual(api.session, session);
+    const active = api.session;
+    assert.equal(api.restoreSession(), false);
+    assert.equal(api.session, active);
+  }
+  storage.removeItem(api.key);
+  assert.equal(api.restoreSession(), true);
+  assert.equal(api.session, null);
+  assert.equal(storage.size, 0);
+});

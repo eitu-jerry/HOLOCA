@@ -306,8 +306,6 @@ export function mountEditor({ initialDeck, render, showNew }) {
     store = new DeckStorage(api);
     replaceRows(store.cached());
     open(unsaved ?? first(store.last));
-    account.dataset.connected = 'false';
-    account.title = '개인 코드로 다른 기기와 덱 동기화';
     update(
       unsaved
         ? '연결이 해제되었습니다. 현재 내용을 이 기기에 새 덱으로 저장할 수 있습니다.'
@@ -316,15 +314,6 @@ export function mountEditor({ initialDeck, render, showNew }) {
     );
   }
   api.onExpired = disconnect;
-  window.addEventListener('storage', event => {
-    if (event.key !== api.key && event.key !== null) return;
-    if (!api.session) return;
-    if (event.newValue === JSON.stringify(api.session)) return;
-    api.forget();
-    for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close();
-    disconnect();
-  });
-
   replaceRows(store.cached());
   open(initialDeck ?? first(store.last));
   mountAccount({
@@ -332,6 +321,16 @@ export function mountEditor({ initialDeck, render, showNew }) {
     button: account,
     beforeChange,
     onChange: reload,
+    onSessionChange() {
+      for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close();
+      if (!api.session) return disconnect();
+      if (!dirty) return reload();
+      generation++;
+      store = new DeckStorage(api);
+      replaceRows(store.cached());
+      open({ ...draft, id: crypto.randomUUID() });
+      update('로그인 상태가 변경되었습니다. 저장하면 현재 편집 내용을 계정에 새 덱으로 추가합니다.');
+    },
     localCount: () => store.guestRows().length,
     async importLocal() {
       try {
