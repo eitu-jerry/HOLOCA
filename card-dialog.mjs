@@ -1,3 +1,4 @@
+import { selectionButton } from './selection-ui.mjs';
 import { analyzeCardEffects, effectLabels } from './card-effects.mjs';
 import { traitLabels } from './card-traits.mjs';
 import { cardStatistics } from './deck-insights-view.mjs';
@@ -628,6 +629,9 @@ export function showCard(dialog, card, translations, tagCatalog, { expanded = fa
   }
   appendEffects(effects, card, translations, sections, questions, tagPattern, originalOnly, hasLocal);
   const actions = element('div', '', 'detail-actions');
+  if (card.cardNumber) actions.append(selectionButton('card:' + card.cardNumber, card.cardNumber + ' 즐겨찾기', '즐겨찾기'));
+  if (card.cardTypeCode === 'oshiCharacter' && card.translations.ja?.name)
+    actions.append(selectionButton('oshi:' + card.translations.ja.name, card.name + ' 내 오시', '내 오시'));
   for (const [selector, label] of [['.original-translation', '일본어 원문'], ['.card-qa', 'Q&A']]) {
     const details = effects.querySelector(selector);
     if (!details) continue;

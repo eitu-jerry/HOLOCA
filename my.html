@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="theme-color" content="#131c1d">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="HOLOCA">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png">
+  <link rel="icon" type="image/svg+xml" href="./icons/holoca.svg">
+  <title>내 HOLOCA · 마이페이지</title>
+  <link rel="stylesheet" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+  <link rel="stylesheet" href="./styles.css?v=touch-motion">
+  <link rel="stylesheet" href="./account.css">
+  <script type="module" src="./site-account.mjs"></script>
+  <script type="module" src="./my.mjs"></script>
+</head>
+<body class="profile-page">
+  <a class="skip-link" href="#main-content">본문으로 건너뛰기</a>
+  <header class="masthead">
+    <div class="shell bar">
+      <a class="brand" href="./"><span class="mark" aria-hidden="true"></span><span translate="no">HOLOCA</span></a>
+      <nav class="site-nav" aria-label="라이브러리 메뉴">
+        <a href="./">카드 라이브러리</a>
+        <a href="./decks.html">대회 덱</a>
+        <a href="./deck-builder.html">덱 빌더</a>
+        <a href="./news.html">소식·일정</a>
+        <a href="./rules.html">게임 규칙</a>
+      </nav>
+      <button id="open-account" class="secondary" type="button" aria-haspopup="dialog" disabled>내 HOLOCA</button>
+    </div>
+  </header>
+  <div class="shell">
+    <main id="main-content" tabindex="-1">
+      <header class="profile-heading">
+        <h1>내 HOLOCA</h1>
+        <span id="storage-mode"></span>
+        <button class="secondary" id="copy-guest" hidden>이 기기의 오시·즐겨찾기 복사</button>
+      </header>
+      <p role="alert" id="selection-error"></p>
+      <p role="status" id="catalog-status">카드와 대회 덱을 불러오는 중…</p>
+      <section aria-labelledby="oshi-title">
+        <div class="profile-line"><h2 id="oshi-title">내 오시</h2>
+          <button class="secondary" id="choose-oshi" aria-haspopup="dialog" disabled>오시 설정</button>
+        </div>
+        <div id="my-oshi" class="profile-members"></div>
+        <div id="oshi-feed" hidden>
+          <h3>내 오시 카드</h3><div id="oshi-cards" class="profile-cards"></div>
+          <h3>최근 입상 덱</h3><div id="oshi-decks"></div>
+        </div>
+      </section>
+      <section><div class="profile-line"><h2>즐겨찾기 카드</h2><a href="./">카드 찾기 →</a></div>
+        <div id="my-cards" class="profile-cards"></div>
+      </section>
+      <section><div class="profile-line"><h2>즐겨찾기 대회 덱</h2><a href="./decks.html">대회 덱 찾기 →</a></div>
+        <div id="my-decks"></div>
+      </section>
+      <section><div class="profile-line"><h2>즐겨찾기 대회장</h2><a href="./events.html?favorites=1">일정 보기 →</a></div>
+        <div id="my-venues"></div>
+      </section>
+      <section><div class="profile-line"><h2>내 덱</h2><a href="./deck-builder.html">덱 빌더 →</a></div>
+        <div id="my-drafts"></div>
+      </section>
+      <dialog id="member-picker" aria-labelledby="picker-title">
+        <div class="profile-line"><h2 id="picker-title">오시 설정</h2>
+          <button class="secondary" id="done">닫기</button>
+        </div>
+        <input type="search" id="member-search" aria-label="멤버 이름 검색" placeholder="멤버 이름 검색" autofocus>
+        <p>여러 명을 선택할 수 있어요. 변경하면 바로 저장됩니다.</p>
+        <div id="members"></div>
+      </dialog>
+    </main>
+  </div>
+  <footer class="site-footer">
+    <div class="shell library-attribution">
+      <div>HOLOCA는 비공식 팬 사이트입니다. 운영자는 이 사이트에 대해 권리를 주장하지 않습니다.</div>
+      <div>hololive OFFICIAL CARD GAME © COVER</div>
+    </div>
+  </footer>
+</body>
+</html>

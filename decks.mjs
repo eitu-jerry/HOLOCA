@@ -1,3 +1,4 @@
+import { selectionButton } from './selection-ui.mjs';
 import { readBrowsePage, saveBrowseState } from './browse-state.mjs';
 import { deckCardCount, deckEventName, deckListParams, deckSummary, deckTitle, element, formatDeckDate,
   formatNames, groups, oshiNames, stageNames, tournamentInfo, tournamentLabels } from './deck-view.mjs?v=tournament-format';
@@ -63,7 +64,7 @@ function deckEntry(deck, quantity) {
   const summary = deckSummary(deck);
   if (quantity) summary.append(element('span', `${quantity}장 채용`, 'deck-adoption'));
   link.append(description, summary, arrow);
-  item.append(link);
+  item.append(link, selectionButton('deck:' + deck.code, title + ' ' + deck.code + ' 덱 즐겨찾기'));
   return item;
 }
 

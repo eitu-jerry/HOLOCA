@@ -1,3 +1,4 @@
+import { connectSelections, sessionChanged } from './selection-ui.mjs';
 import { VenueFavorites, guestKey } from './venue-favorites.mjs';
 
 export function pairingURL(href, ticket) {
@@ -90,6 +91,7 @@ function loadTurnstile() {
 }
 
 export function mountAccount({ api, button, beforeChange = () => true, onChange = () => {}, onSessionChange = onChange, importLocal, localCount = () => 0 }) {
+  connectSelections(api);
   const favorites = new VenueFavorites(api);
   const dialog = element('dialog');
   dialog.id = 'account-dialog';
@@ -122,6 +124,7 @@ export function mountAccount({ api, button, beforeChange = () => true, onChange 
   };
 
   function updateButton() {
+    sessionChanged();
     if (favorites.owner !== api.session) favorites.dispatchEvent(new Event('sessionchange'));
     button.textContent = '내 HOLOCA';
     button.dataset.connected = String(Boolean(api.session));
@@ -216,7 +219,7 @@ export function mountAccount({ api, button, beforeChange = () => true, onChange 
     });
     show('개인 코드를 보관해 주세요', element('p', '이 화면을 닫으면 코드를 다시 볼 수 없습니다.'),
       value, actions(copy, action('이미지 저장', () => downloadCode(code))),
-      element('p', '코드를 아는 사람은 누구나 내 덱을 볼 수 있고 수정하거나 삭제할 수 있습니다. 안전한 곳에 보관해 주세요.', 'account-warning'),
+      element('p', '코드를 아는 사람은 누구나 내 덱과 개인 설정을 확인하고 변경할 수 있습니다. 안전한 곳에 보관해 주세요.', 'account-warning'),
       action('코드를 보관했습니다', home, true));
     backupPending = true;
   }
@@ -241,7 +244,7 @@ export function mountAccount({ api, button, beforeChange = () => true, onChange 
     if (verify) form.append(challenge);
     form.append(actions(action('취소', home), submit));
     const explanation = login ? '다른 기기에서 발급받은 개인 코드를 입력해 주세요.'
-      : register ? '개인 코드와 연결된 기기를 모두 잃으면 덱을 복구할 수 없습니다. 이 기기에 저장한 덱은 로그인 후 직접 업로드할 수 있습니다.'
+      : register ? '개인 코드와 연결된 기기를 모두 잃으면 계정 데이터를 복구할 수 없습니다. 이 기기에 저장한 덱은 로그인 후 직접 업로드할 수 있습니다.'
       : '본인의 다른 기기에서 직접 만든 QR 코드인지 확인해 주세요. 연결하면 두 기기에서 같은 덱을 보고 수정할 수 있습니다.';
     show(login ? '개인 코드 로그인' : register ? '새 개인 코드 만들기' : 'QR 코드로 연결', element('p', explanation), form);
     form.onsubmit = event => {
@@ -328,7 +331,7 @@ export function mountAccount({ api, button, beforeChange = () => true, onChange 
   }
 
   async function logout() {
-    if (!confirm('개인 코드나 다른 연결 기기가 없으면 덱을 복구할 수 없습니다. 이 기기에서 로그아웃하시겠어요?')) return;
+    if (!confirm('개인 코드나 다른 연결 기기가 없으면 계정 데이터를 복구할 수 없습니다. 이 기기에서 로그아웃하시겠어요?')) return;
     try {
       await api.revoke(api.session.sessionId);
     } catch (cause) {
@@ -381,13 +384,13 @@ export function mountAccount({ api, button, beforeChange = () => true, onChange 
 
   function home() {
     if (!api.configured) {
-      show('내 HOLOCA', element('p', '현재 덱과 즐겨찾기는 이 기기에만 저장됩니다. 기기 간 동기화는 아직 설정되지 않았습니다.'));
+      show('내 HOLOCA', element('p', '현재 덱, 오시 설정과 즐겨찾기는 이 기기에만 저장됩니다. 기기 간 동기화는 아직 설정되지 않았습니다.'));
     } else if (!api.session) {
-      show('내 HOLOCA', element('p', '로그인 없이 덱과 즐겨찾기를 이 기기에 저장할 수 있습니다. 여러 기기에서 동기화하려면 개인 코드로 로그인하세요.'),
+      show('내 HOLOCA', element('p', '로그인 없이 덱, 오시 설정과 즐겨찾기를 이 기기에 저장할 수 있습니다. 여러 기기에서 동기화하려면 개인 코드로 로그인하세요.'),
         actions(action('개인 코드 로그인', () => authenticate('login'), true), action('새 개인 코드 만들기', () => authenticate('register'))),
         element('p', '이미 연결된 기기가 있다면 해당 기기에서 ‘다른 기기 연결’을 누른 후 이 기기의 카메라로 QR 코드를 스캔해 주세요.', 'account-note'));
     } else {
-      show('내 HOLOCA', element('p', '이 기기가 연결되었습니다. 덱과 즐겨찾기를 다른 기기에서도 불러올 수 있습니다.'),
+      show('내 HOLOCA', element('p', '이 기기가 연결되었습니다. 덱, 오시 설정과 즐겨찾기를 다른 기기에서도 불러올 수 있습니다.'),
         actions(action('다른 기기 연결', pair, true), action('연결된 기기', devices)));
       const count = localCount();
       if (count) {
@@ -398,7 +401,9 @@ export function mountAccount({ api, button, beforeChange = () => true, onChange 
       }
       body.append(actions(action('개인 코드 재발급', rotate), action('로그아웃', logout)));
     }
-    body.prepend(action('즐겨찾기 대회장', async () => {
+    const profile = element('a', '마이페이지 →', 'secondary account-profile');
+    profile.href = './my.html';
+    body.prepend(profile, action('즐겨찾기 대회장', async () => {
       await favorites.refresh();
       venueList();
     }));

@@ -1,3 +1,4 @@
+import { selectionButton } from './selection-ui.mjs';
 import { cardCategories, populateEffectFilter } from './card-effects.mjs';
 import { cardTraits, populateTraitFilter } from './card-traits.mjs';
 import { bindCardModal } from './card-modal.mjs';
@@ -149,6 +150,10 @@ function cardTile(card) {
     });
   });
   item.append(button);
+  if (card.cardNumber) {
+    item.classList.add('savable-card');
+    item.append(selectionButton('card:' + card.cardNumber, card.name + ' ' + card.cardNumber + ' 즐겨찾기'));
+  }
   return item;
 }
 

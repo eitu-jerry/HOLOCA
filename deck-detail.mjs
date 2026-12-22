@@ -1,3 +1,4 @@
+import { selectionButton } from './selection-ui.mjs';
 import { createAnalysisView } from './deck-analysis-view.mjs?v=tournament-format';
 import { findPrinting } from './card-printing.mjs';
 import { bindCardModal } from './card-modal.mjs';
@@ -107,6 +108,9 @@ function render({ deck, names, originalNames, translations, images }) {
   const summary = deckSummary(deck);
   summary.append(tournamentLabels(deck));
   meta.replaceChildren(summary);
+  const actions = document.querySelector('.deck-intro-actions');
+  actions.querySelector('.selection-toggle')?.remove();
+  actions.prepend(selectionButton('deck:' + deck.code, title + ' 덱 즐겨찾기', '덱 즐겨찾기'));
   const event = element('p', '', 'deck-event');
   if (deck.event) event.append(deckEventName(deck.event));
   if (deck.title && deck.title !== title) event.append(deck.event ? ' · ' : '', deck.title);

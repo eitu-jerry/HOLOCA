@@ -315,7 +315,8 @@ export function mountEditor({ initialDeck, render, showNew }) {
   }
   api.onExpired = disconnect;
   replaceRows(store.cached());
-  open(initialDeck ?? first(store.last));
+  const savedId = new URLSearchParams(location.search).get('saved');
+  open(initialDeck ?? first(savedId || store.last));
   mountAccount({
     api,
     button: account,
