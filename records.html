@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="theme-color" content="#131c1d">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="HOLOCA">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png">
+  <link rel="icon" type="image/svg+xml" href="./icons/holoca.svg">
+  <title>내 대회 · 전적</title>
+  <link rel="stylesheet" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+  <link rel="stylesheet" href="./styles.css?v=touch-motion">
+  <link rel="stylesheet" href="./account.css">
+  <script type="module" src="./site-account.mjs"></script>
+  <script type="module" src="./records.mjs"></script>
+</head>
+<body class="profile-page">
+  <a class="skip-link" href="#main-content">본문으로 건너뛰기</a>
+  <header class="masthead">
+    <div class="shell bar">
+      <a class="brand" href="./"><span class="mark" aria-hidden="true"></span><span translate="no">HOLOCA</span></a>
+      <nav class="site-nav" aria-label="라이브러리 메뉴">
+        <a href="./">카드 라이브러리</a>
+        <a href="./decks.html">대회 덱</a>
+        <a href="./deck-builder.html">덱 빌더</a>
+        <a href="./news.html">소식·일정</a>
+        <a href="./rules.html">게임 규칙</a>
+      </nav>
+      <button id="open-account" class="secondary" type="button" aria-haspopup="dialog" disabled>내 HOLOCA</button>
+    </div>
+  </header>
+  <div class="shell">
+    <main id="main-content" tabindex="-1">
+      <a href="./my.html">← 내 HOLOCA</a>
+      <header class="profile-heading">
+        <h1>내 대회 · 전적</h1><span id="record-mode"></span>
+      </header>
+      <nav class="inventory-links" aria-label="대회 기록">
+        <a href="./events.html">대회 일정 찾기 →</a>
+        <button class="secondary" id="manual">직접 기록</button>
+        <button class="secondary" id="copy-records" hidden>기기 기록 복사</button>
+      </nav>
+      <p id="record-status" role="status"></p>
+      <section><h2>누적 전적</h2><div id="score"></div>
+        <p class="profile-empty">승률은 무승부를 포함한 전체 라운드 중 승리 비율입니다. 대회 시각은 한국 시간입니다.</p>
+        <details><summary>사용 덱별 전적</summary><div id="by-deck"></div></details>
+        <details><summary>상대 오시별 전적</summary><div id="by-opponent"></div></details>
+      </section>
+      <section><h2>참가 예정</h2>
+        <p class="profile-empty">개인 일정입니다. 공식 신청 및 취소는 부시나비에서 진행하세요.</p>
+        <div id="plans"></div>
+      </section>
+      <section><h2>참가 기록</h2><div id="history"></div></section>
+      <dialog id="record-editor" aria-labelledby="record-heading">
+        <form id="record-form">
+          <h2 id="record-heading">대회 기록</h2>
+          <label>대회장 또는 대회명<input id="match-shop" required maxlength="200"></label>
+          <label>시작 일시 (한국 시간)<input type="datetime-local" id="match-time" required></label>
+          <label>대회 유형<select id="match-kind"><option value="monthly">먼슬리</option><option value="casual">캐주얼</option><option value="other">기타</option></select></label>
+          <label>참가 상태<select id="match-state"><option value="plan">참가 예정</option><option value="played">참가 완료</option></select></label>
+          <label>사용 덱<input id="match-deck" list="saved-names" maxlength="100" placeholder="저장한 덱 선택 또는 직접 입력"></label>
+          <datalist id="saved-names"></datalist>
+          <datalist id="opponents"></datalist>
+          <div id="round-controls">
+            <h3>라운드별 결과</h3><div id="rounds"></div>
+            <button type="button" class="secondary" id="add-round">+ 라운드 추가</button>
+          </div>
+          <label>메모<textarea id="match-note" rows="3" maxlength="1000"></textarea></label>
+          <p id="record-error" role="alert"></p>
+          <div class="profile-line"><button type="button" id="dismiss" class="secondary">취소</button><button id="save-record" type="submit">저장</button></div>
+        </form>
+      </dialog>
+    </main>
+  </div>
+  <footer class="site-footer">
+    <div class="shell library-attribution">
+      <div>HOLOCA는 비공식 팬 사이트입니다. 운영자는 이 사이트에 대해 권리를 주장하지 않습니다.</div>
+      <div>hololive OFFICIAL CARD GAME © COVER</div>
+    </div>
+  </footer>
+</body>
+</html>

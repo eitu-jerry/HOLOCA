@@ -39,7 +39,7 @@ test('unrelated navigation is preserved and ambiguous pairing fragments are scru
 
 test('each page offers one optional account entry in its masthead', async () => {
   const { readFile } = await import('node:fs/promises');
-  for (const page of ['index', 'decks', 'deck', 'deck-builder', 'news', 'events', 'rules', 'my', 'collection']) {
+  for (const page of ['index', 'decks', 'deck', 'deck-builder', 'news', 'events', 'rules', 'my', 'collection', 'records']) {
     const html = await readFile(new URL('../' + page + '.html', import.meta.url), 'utf8');
     assert.equal(html.match(/id="open-account"/g)?.length, 1, page);
     assert.ok(html.split('</header>')[0].includes('id="open-account"'), page);

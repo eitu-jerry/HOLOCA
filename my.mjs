@@ -1,3 +1,4 @@
+import "./record-preview.mjs";
 import { memberPicks } from './selections.mjs';
 import { artwork } from './card-dialog.mjs?v=tournament-format';
 import { favorites } from './site-account.mjs';

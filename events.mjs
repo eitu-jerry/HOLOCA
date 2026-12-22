@@ -1,3 +1,5 @@
+import { plan } from './records-model.mjs';
+import { records, watchRecords } from './record-session.mjs';
 import { favorites } from './site-account.mjs';
 import { venueName } from './venue-favorites.mjs';
 import { formatUpdateTime } from "./update-time.mjs";
@@ -59,6 +61,15 @@ function groupPeriods(events) {
   return [...groups.keys()].sort().map(key => groups.get(key));
 }
 
+const planStatus = document.querySelector('#plan-status');
+function updatePlan(button) {
+  const saved = records.rows.find(row => row.id === button.dataset.plan);
+  button.textContent = saved ? (saved.played ? '전적 보기 →' : '✓ 참가 예정 →') : '+ 참가 예정';
+  button.dataset.saved = String(!!saved);
+}
+records.addEventListener('change', () => document.querySelectorAll('[data-plan]').forEach(updatePlan));
+watchRecords(error => { planStatus.textContent = error.message; });
+
 function eventLink(event, showTime = false) {
   const link = document.createElement("a");
   const shop = document.createElement("strong");
@@ -105,6 +116,29 @@ function eventLink(event, showTime = false) {
     }
   };
   entry.append(link, star);
+  const item = plan(event);
+  if (item) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'plan-event secondary';
+    button.dataset.plan = item.id;
+    updatePlan(button);
+    button.onclick = async () => {
+      if (button.dataset.saved === 'true') {
+        location.href = './records.html#' + item.id;
+        return;
+      }
+      button.disabled = true;
+      try {
+        await records.save(item);
+        planStatus.textContent = event.shop + ' 대회를 개인 일정에 저장했습니다. 부시나비 신청은 별도입니다.';
+      } catch (error) {
+        planStatus.textContent = error.message;
+        await records.refresh().catch(() => {});
+      } finally { button.disabled = false; }
+    };
+    entry.append(button);
+  }
   return entry;
 }
 

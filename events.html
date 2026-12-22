@@ -13,7 +13,7 @@
   <title>한국 대회 일정 · 홀로카 카드 라이브러리</title>
   <link rel="stylesheet" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
   <link rel="stylesheet" href="./styles.css?v=venues">
-  <script type="module" src="./events.mjs?v=venues"></script>
+  <script type="module" src="./events.mjs?v=records"></script>
   <link rel="stylesheet" href="./account.css">
   <script type="module" src="./site-account.mjs"></script>
 </head>
@@ -42,6 +42,11 @@
         <a href="./news.html">공식 공지</a>
         <a href="./events.html" aria-current="page">한국 대회 일정</a>
       </nav>
+      <div class="record-notice">
+        <a href="./records.html">내 대회 · 전적 →</a>
+        <span>‘참가 예정’은 개인 일정에만 저장됩니다. 공식 신청은 매장명을 눌러 부시나비에서 진행하세요.</span>
+      </div>
+      <p id="plan-status" role="status"></p>
       <div class="events-tools">
         <nav class="news-sources" aria-label="대회 일정 관련 링크">
           <a class="secondary" href="https://www.en.bushi-navi.com/event?game_title_id%5B%5D=108&amp;country_id=170">부시나비 공식 일정</a>

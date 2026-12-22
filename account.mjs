@@ -125,7 +125,12 @@ export function mountAccount({ api, button, beforeChange = () => true, onChange 
     updateButton();
   };
 
+  let activeSession = api.session;
   function updateButton() {
+    if (api.session !== activeSession) {
+      activeSession = api.session;
+      window.dispatchEvent(new Event('holoca-session'));
+    }
     collection.sessionChanged();
     sessionChanged();
     if (favorites.owner !== api.session) favorites.dispatchEvent(new Event('sessionchange'));
@@ -387,13 +392,13 @@ export function mountAccount({ api, button, beforeChange = () => true, onChange 
 
   function home() {
     if (!api.configured) {
-      show('내 HOLOCA', element('p', '현재 덱, 컬렉션, 오시 설정과 즐겨찾기는 이 기기에만 저장됩니다. 기기 간 동기화는 아직 설정되지 않았습니다.'));
+      show('내 HOLOCA', element('p', '현재 덱, 대회 기록, 컬렉션, 오시 설정과 즐겨찾기는 이 기기에만 저장됩니다. 기기 간 동기화는 아직 설정되지 않았습니다.'));
     } else if (!api.session) {
-      show('내 HOLOCA', element('p', '로그인 없이 덱, 컬렉션, 오시 설정과 즐겨찾기를 이 기기에 저장할 수 있습니다. 여러 기기에서 동기화하려면 개인 코드로 로그인하세요.'),
+      show('내 HOLOCA', element('p', '로그인 없이 덱, 대회 기록, 컬렉션, 오시 설정과 즐겨찾기를 이 기기에 저장할 수 있습니다. 여러 기기에서 동기화하려면 개인 코드로 로그인하세요.'),
         actions(action('개인 코드 로그인', () => authenticate('login'), true), action('새 개인 코드 만들기', () => authenticate('register'))),
         element('p', '이미 연결된 기기가 있다면 해당 기기에서 ‘다른 기기 연결’을 누른 후 이 기기의 카메라로 QR 코드를 스캔해 주세요.', 'account-note'));
     } else {
-      show('내 HOLOCA', element('p', '이 기기가 연결되었습니다. 덱, 컬렉션, 오시 설정과 즐겨찾기를 다른 기기에서도 불러올 수 있습니다.'),
+      show('내 HOLOCA', element('p', '이 기기가 연결되었습니다. 덱, 대회 기록, 컬렉션, 오시 설정과 즐겨찾기를 다른 기기에서도 불러올 수 있습니다.'),
         actions(action('다른 기기 연결', pair, true), action('연결된 기기', devices)));
       const count = localCount();
       if (count) {
