@@ -64,9 +64,10 @@ class Fetch:
             validate(text)
             return text
         print(key, path, flush=True)
-        for attempt in range(4):
+        attempts = 6
+        for attempt in range(attempts):
             time.sleep(0.35)
-            delay = 2 ** (attempt + 1)
+            delay = min(60, 4 * 2 ** attempt)
             try:
                 self.connection.request('GET', path, headers={'User-Agent': 'HOLOCA-card-review/1.0'})
                 response = self.connection.getresponse()
@@ -78,17 +79,18 @@ class Fetch:
                     return text
                 if response.status not in (429, 500, 502, 503, 504):
                     raise ValueError(f'HTTP {response.status}: {path}')
+                reason = f'HTTP {response.status}'
                 retry = response.getheader('Retry-After')
                 if retry:
                     seconds = int(retry) if retry.isdigit() else email.utils.parsedate_to_datetime(retry).timestamp() - time.time()
                     delay = max(delay, seconds)
-            except (OSError, http.client.HTTPException):
+            except (OSError, http.client.HTTPException) as error:
                 self.connection.close()
-                if attempt == 3:
-                    raise
-            if attempt < 3:
-                time.sleep(delay)
-        raise RuntimeError(f'HTTP retry limit: {path}')
+                reason = repr(error)
+            if attempt + 1 == attempts:
+                raise RuntimeError(f'HTTP retry limit after {attempts} attempts: {reason} {path}')
+            print(f'{reason} {path} (attempt {attempt + 1}/{attempts}), retry in {delay:.1f}s', flush=True)
+            time.sleep(delay)
 
     def search(self, product):
         query = '?expansion_name=' + product if product else ''

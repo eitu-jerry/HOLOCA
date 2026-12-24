@@ -132,3 +132,19 @@ class ApprovalTest(unittest.TestCase):
                     translations={'ja': {'name': '名', 'qa_items': [{'title': 'Q1'}]}}, arts=[{'damage': 0}])
         bad = dict(card, arts=[], translations={'ja': {'name': '名'}})
         self.assertTrue(compare([bad], [card])['errors'])
+
+
+class RetryTest(unittest.TestCase):
+    def test_transient_failure_logs_status_and_waits(self):
+        from unittest.mock import Mock, patch
+        from scripts.official_fetch import Fetch
+        fetch = Fetch(False)
+        fetch.connection = Mock()
+        fetch.connection.getresponse.return_value = Mock(status=503)
+        fetch.connection.getresponse.return_value.getheader.return_value = '7'
+        with patch('scripts.official_fetch.time.sleep') as sleep, patch('builtins.print') as log:
+            with self.assertRaisesRegex(RuntimeError, '503'):
+                fetch.get('retry-test', '/test', lambda _: None)
+            self.assertIn('503', str(log.call_args_list))
+            self.assertGreater(fetch.connection.request.call_count, 4)
+            self.assertIn(7, [c.args[0] for c in sleep.call_args_list])

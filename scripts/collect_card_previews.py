@@ -1,6 +1,7 @@
 import argparse
 import json
 import re
+from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 from html.parser import HTMLParser
@@ -285,7 +286,40 @@ def fetch_card(url, fetch_page, approved):
         raise ValueError(f'Could not collect {url}: {error}') from error
 
 
+def announcement_groups(cards):
+    groups = defaultdict(list)
+    for card in cards:
+        source = card['preview'].get('sourceUrl')
+        if source:
+            groups[(source, card['translations']['ja']['name'], card.get('cardTypeCode'))].append(card)
+    return groups
+
+
+def reconcile_moves(incoming, approved):
+    # A single announcement may cover several parallel printings.
+    known = announcement_groups(approved)
+    found = announcement_groups(incoming)
+    seen = {card['preview']['id'] for card in incoming}
+    approved_ids = {card['preview']['id'] for card in approved}
+    for key, group in found.items():
+        if len(group) != 1 or len(known[key]) != 1:
+            continue
+        old = known[key][0]
+        card = group[0]
+        meta = old['preview']
+        if meta['id'] in seen or card['preview']['id'] in approved_ids:
+            continue
+        if not meta.get('dataSourceUrl') or not card['preview'].get('dataSourceUrl'):
+            continue
+        card['preview'] = {**meta, **card['preview'], 'id': meta['id']}
+        if 'product' in meta:
+            card['preview']['product'] = meta['product']
+        if 'cardSets' in old:
+            card['cardSets'] = old['cardSets']
+
+
 def review_candidates(incoming, approved, translations):
+    reconcile_moves(incoming, approved)
     previous = {card['preview']['id']: card for card in approved}
     current = {card['preview']['id']: card for card in incoming}
     if not current or len(current) != len(incoming):

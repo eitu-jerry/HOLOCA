@@ -108,3 +108,16 @@ class PreviewCollectionTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class MovedPreviewTests(unittest.TestCase):
+    def test_only_unambiguous_moves_keep_approval(self):
+        source = 'https://x.com/hololive_OCG/status/123'
+        old = card('stable', sourceUrl=source, dataSourceUrl='old', releaseDate='2026-12-18')
+        moved = card('new', sourceUrl=source, dataSourceUrl='new')
+        other = card('other', sourceUrl=source, dataSourceUrl='other')
+        with self.assertRaisesRegex(ValueError, 'missing'):
+            review_candidates([moved, other], [old], {})
+        changed, _ = review_candidates([moved], [old], {})
+        self.assertEqual(changed[0]['status'], 'changed')
+        self.assertEqual(changed[0]['card']['preview'], {**old['preview'], 'dataSourceUrl': 'new'})
